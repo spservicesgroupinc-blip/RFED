@@ -139,10 +139,10 @@ export const Calculator: React.FC<CalculatorProps> = ({
   };
 
   const getNextStep = () => {
-      if (currentStatus === 'Draft') return { label: 'Finalize & Send', icon: FileCheck, action: onStageEstimate, style: 'bg-brand text-white shadow-red-200' };
-      if (currentStatus === 'Work Order' && !activeScheduledDate) return { label: 'Schedule Job', icon: Calendar, action: onStageWorkOrder, style: 'bg-amber-500 text-white shadow-amber-200' };
-      if (currentStatus === 'Work Order' && activeScheduledDate) return { label: 'Generate Invoice', icon: Receipt, action: onStageInvoice, style: 'bg-emerald-600 text-white shadow-emerald-200' };
-      if (currentStatus === 'Invoiced') return { label: 'Record Payment', icon: CheckCircle2, action: onStageInvoice, style: 'bg-slate-900 text-white shadow-slate-200' };
+      if (currentStatus === 'Draft') return { label: 'Review estimate', icon: FileCheck, action: onStageEstimate, style: 'bg-brand text-white shadow-red-200' };
+      if (currentStatus === 'Work Order' && !activeScheduledDate) return { label: 'Schedule job', icon: Calendar, action: onStageWorkOrder, style: 'bg-amber-500 text-white shadow-amber-200' };
+      if (currentStatus === 'Work Order' && activeScheduledDate) return { label: 'Generate invoice', icon: Receipt, action: onStageInvoice, style: 'bg-emerald-600 text-white shadow-emerald-200' };
+      if (currentStatus === 'Invoiced') return { label: 'Record payment', icon: CheckCircle2, action: onStageInvoice, style: 'bg-slate-900 text-white shadow-slate-200' };
       return null;
   };
 
@@ -157,12 +157,12 @@ export const Calculator: React.FC<CalculatorProps> = ({
               <div>
                 <h2 className="text-2xl font-black text-slate-900 uppercase tracking-tight flex items-center gap-2">
                     <CalculatorIcon className="w-6 h-6 text-brand" /> 
-                    {editingEstimateId ? 'Job Manager' : 'New Estimate'}
+                    {editingEstimateId ? 'Job manager' : 'New estimate'}
                 </h2>
-                <p className="text-slate-500 font-medium text-sm">Follow the workflow to manage this job.</p>
+                <p className="text-slate-500 font-medium text-sm">Check the job stage and customer details.</p>
               </div>
               <div className="text-right hidden md:block">
-                  <span className="text-[10px] font-black uppercase tracking-widest text-slate-400 block mb-1">Current Status</span>
+                  <span className="text-[10px] font-black uppercase tracking-widest text-slate-400 block mb-1">Current status</span>
                   <span className={`px-3 py-1 rounded-full text-xs font-black uppercase tracking-widest inline-block ${
                       currentStatus === 'Draft' ? 'bg-slate-100 text-slate-500' :
                       currentStatus === 'Work Order' ? 'bg-amber-100 text-amber-700' :
@@ -190,27 +190,27 @@ export const Calculator: React.FC<CalculatorProps> = ({
 
           <div className="flex flex-col md:flex-row gap-4 border-t border-slate-100 pt-6">
               <div className="flex-1">
-                 <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 ml-1">Customer / Lead</label>
+                 <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 ml-1">Customer / lead</label>
                  <div className="flex gap-2">
                      <select 
                         className="flex-1 bg-slate-50 border border-slate-200 text-slate-900 text-sm rounded-xl p-3 font-bold outline-none focus:ring-2 focus:ring-brand"
                         value={state.customerProfile.id || 'new'}
                         onChange={onCustomerSelect}
                      >
-                        <option value="new">+ Create New Customer</option>
+                        <option value="new">Choose a customer</option>
                         {state.customers.filter(c => c.status !== 'Archived').map(c => (
                             <option key={c.id} value={c.id}>{c.name}</option>
                         ))}
                      </select>
                      {(!state.customerProfile.id || state.customerProfile.id === 'new') && (
-                         <button onClick={onAddNewCustomer} className="bg-slate-900 text-white p-3 rounded-xl hover:bg-slate-800 transition-colors">
+                         <button aria-label="Add customer" onClick={onAddNewCustomer} className="bg-slate-900 text-white p-3 rounded-xl hover:bg-slate-800 transition-colors">
                             <Plus className="w-5 h-5" />
                          </button>
                      )}
                  </div>
               </div>
               <div className="flex-1">
-                  <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 ml-1">Calculation Mode</label>
+                  <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 ml-1">Calculation mode</label>
                   <select 
                     value={state.mode}
                     onChange={(e) => onInputChange('mode', e.target.value)}
@@ -230,7 +230,7 @@ export const Calculator: React.FC<CalculatorProps> = ({
               <div className="flex items-start gap-4">
                   <div className="bg-white p-3 rounded-full shadow-sm text-emerald-600"><CheckCircle2 className="w-6 h-6" /></div>
                   <div className="flex-1">
-                      <h3 className="text-emerald-900 font-black uppercase text-sm tracking-widest mb-1">Job Completed by Crew</h3>
+                      <h3 className="text-emerald-900 font-black uppercase text-sm tracking-widest mb-1">Job completed by crew</h3>
                       <p className="text-emerald-700 text-sm font-medium mb-4">
                           The crew has finalized this work order. Review actual usage before generating the invoice.
                       </p>
@@ -259,18 +259,18 @@ export const Calculator: React.FC<CalculatorProps> = ({
        )}
 
        {/* RESULTS CARD */}
-       <div className="bg-slate-900 text-white p-6 md:p-8 rounded-3xl shadow-xl space-y-6">
+       <div className="estimate-summary bg-brand-black text-white p-6 md:p-8 rounded-3xl shadow-xl space-y-6">
            <div className="grid grid-cols-2 md:grid-cols-4 gap-8">
                <div>
-                   <div className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Total Spray Area</div>
+                   <div className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Total spray area</div>
                    <div className="text-3xl font-black">{Math.round(results.totalWallArea + results.totalRoofArea).toLocaleString()} <span className="text-sm text-slate-500 font-bold">sqft</span></div>
                </div>
                <div>
-                   <div className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Total Volume</div>
+                   <div className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Total volume</div>
                    <div className="text-3xl font-black">{Math.round(results.wallBdFt + results.roofBdFt).toLocaleString()} <span className="text-sm text-slate-500 font-bold">bdft</span></div>
                </div>
                <div>
-                   <div className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Chemical Sets</div>
+                   <div className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Chemical sets</div>
                    <div className="text-lg font-bold">
                        {results.openCellSets > 0 && (
                            <div className="text-brand-yellow">
@@ -289,9 +289,9 @@ export const Calculator: React.FC<CalculatorProps> = ({
                </div>
                <div className="text-right">
                    <div className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">
-                       {state.pricingMode === 'sqft_pricing' ? 'SqFt Quote Total' : 'Total Estimate'}
+                       {state.pricingMode === 'sqft_pricing' ? 'SqFt Quote Total' : 'Total estimate'}
                    </div>
-                   <div className="text-3xl font-black text-brand">${Math.round(results.totalCost).toLocaleString()}</div>
+                   <div className="text-3xl font-black text-brand-yellow">${Math.round(results.totalCost).toLocaleString()}</div>
                    {state.pricingMode === 'sqft_pricing' && (
                        <div className="text-[9px] text-slate-500 mt-1 uppercase tracking-wide">
                            Overrides Material+Labor
@@ -339,7 +339,7 @@ export const Calculator: React.FC<CalculatorProps> = ({
            {/* DIMENSIONS */}
            <div className="bg-white p-6 rounded-3xl shadow-sm border border-slate-200">
                <h3 className="font-black text-slate-900 mb-6 flex items-center gap-2 uppercase text-sm tracking-widest">
-                  <Building2 className="w-5 h-5 text-brand"/> Building Dimensions
+                  <Building2 className="w-5 h-5 text-brand"/> Building dimensions
                </h3>
                
                <div className="grid grid-cols-2 gap-4">
@@ -487,7 +487,7 @@ export const Calculator: React.FC<CalculatorProps> = ({
            <div className="bg-white p-6 rounded-3xl shadow-sm border border-slate-200">
                <div className="flex justify-between items-center mb-6">
                    <h3 className="font-black text-slate-900 flex items-center gap-2 uppercase text-sm tracking-widest">
-                      <HardHat className="w-5 h-5 text-brand"/> Insulation Specs
+                      <HardHat className="w-5 h-5 text-brand"/> Insulation specs
                    </h3>
                    
                    {/* PRICING MODE TOGGLE */}
@@ -541,7 +541,7 @@ export const Calculator: React.FC<CalculatorProps> = ({
                                {/* SQFT PRICING INPUT */}
                                {state.pricingMode === 'sqft_pricing' && (
                                    <div className="col-span-2 mt-2 pt-2 border-t border-slate-200">
-                                       <label className="text-[9px] font-black text-brand uppercase block mb-1">Price Per Sq Ft ($)</label>
+                                       <label className="text-[9px] font-black text-brand uppercase block mb-1">Price per sq ft ($)</label>
                                        <div className="relative">
                                            <span className="absolute left-3 top-2 text-slate-400 text-xs">$</span>
                                            <input 
@@ -586,7 +586,7 @@ export const Calculator: React.FC<CalculatorProps> = ({
                            {/* SQFT PRICING INPUT */}
                            {state.pricingMode === 'sqft_pricing' && (
                                <div className="col-span-2 mt-2 pt-2 border-t border-slate-200">
-                                   <label className="text-[9px] font-black text-brand uppercase block mb-1">Price Per Sq Ft ($)</label>
+                                   <label className="text-[9px] font-black text-brand uppercase block mb-1">Price per sq ft ($)</label>
                                    <div className="relative">
                                        <span className="absolute left-3 top-2 text-slate-400 text-xs">$</span>
                                        <input 
@@ -611,7 +611,7 @@ export const Calculator: React.FC<CalculatorProps> = ({
                 <div className="bg-white p-6 rounded-3xl shadow-sm border border-slate-200">
                     <div className="flex justify-between items-center mb-6">
                         <h3 className="font-black text-slate-900 flex items-center gap-2 uppercase text-sm tracking-widest">
-                            <Box className="w-5 h-5 text-brand"/> Prep & Inventory
+                            <Box className="w-5 h-5 text-brand"/> Prep & inventory
                         </h3>
                         <button onClick={onAddInventory} className="text-xs bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1">
                             <Plus className="w-3 h-3"/> Add Item
@@ -664,11 +664,11 @@ export const Calculator: React.FC<CalculatorProps> = ({
                     </div>
                 </div>
 
-                {/* NEW: Equipment / Tools Section */}
+                {/* NEW: Equipment / tools Section */}
                 <div className="bg-white p-6 rounded-3xl shadow-sm border border-slate-200">
                     <div className="flex justify-between items-center mb-6">
                         <h3 className="font-black text-slate-900 flex items-center gap-2 uppercase text-sm tracking-widest">
-                            <Wrench className="w-5 h-5 text-brand"/> Equipment / Tools
+                            <Wrench className="w-5 h-5 text-brand"/> Equipment / tools
                         </h3>
                     </div>
                     <div className="mb-4">
@@ -707,7 +707,7 @@ export const Calculator: React.FC<CalculatorProps> = ({
                 {/* Labor & Misc */}
                 <div className="bg-white p-6 rounded-3xl shadow-sm border border-slate-200 md:col-span-2">
                      <h3 className="font-black text-slate-900 mb-6 flex items-center gap-2 uppercase text-sm tracking-widest">
-                        <DollarSign className="w-5 h-5 text-brand"/> Labor & Fees
+                        <DollarSign className="w-5 h-5 text-brand"/> Labor & fees
                     </h3>
                     <div className="grid grid-cols-2 gap-4">
                         <div className="col-span-1">
@@ -729,13 +729,13 @@ export const Calculator: React.FC<CalculatorProps> = ({
                    <Save className="w-4 h-4" /> Save / Update
                </button>
                
-               {/* NEW: Review & Finalize Estimate Button */}
+               {/* NEW: Review & finalize estimate Button */}
                {currentStatus === 'Draft' && (
                    <button 
                        onClick={onStageEstimate}
                        className="flex-1 bg-white border-2 border-slate-200 hover:border-slate-300 text-slate-600 hover:text-slate-800 p-4 rounded-xl font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2 transition-all"
                    >
-                       <FileCheck className="w-4 h-4" /> Review & Finalize Estimate
+                       <FileCheck className="w-4 h-4" /> Review & finalize estimate
                    </button>
                )}
 
@@ -760,7 +760,7 @@ export const Calculator: React.FC<CalculatorProps> = ({
                        {/* If already scheduled, prioritize Invoice. If not, prioritize Scheduling */}
                        {!activeScheduledDate ? (
                            <button onClick={onStageWorkOrder} className="flex-1 bg-amber-500 hover:bg-amber-600 text-white p-4 rounded-xl font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2 shadow-lg shadow-amber-200">
-                               <Calendar className="w-4 h-4" /> Schedule Job
+                               <Calendar className="w-4 h-4" /> Schedule job
                            </button>
                        ) : (
                            <button onClick={onStageWorkOrder} className="flex-1 bg-white border-2 border-slate-100 hover:bg-slate-50 text-slate-500 p-4 rounded-xl font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2">
@@ -769,7 +769,7 @@ export const Calculator: React.FC<CalculatorProps> = ({
                        )}
                        
                        <button onClick={onStageInvoice} className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white p-4 rounded-xl font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2 shadow-lg shadow-emerald-200">
-                           <ClipboardList className="w-4 h-4" /> Finalize & Invoice
+                           <ClipboardList className="w-4 h-4" /> Finalize & invoice
                        </button>
                    </div>
                ) : (

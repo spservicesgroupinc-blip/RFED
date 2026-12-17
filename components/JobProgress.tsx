@@ -37,7 +37,7 @@ export const JobProgress: React.FC<JobProgressProps> = ({ status, scheduledDate,
   ];
 
   return (
-    <div className={`w-full py-4 ${className}`}>
+    <div className={`job-progress w-full py-4 ${className}`}>
         <div className="flex items-center justify-between relative">
             {/* Connecting Line Background */}
             <div className="absolute top-1/2 left-0 w-full h-1 bg-slate-100 -translate-y-1/2 z-0 rounded-full"></div>
@@ -60,14 +60,14 @@ export const JobProgress: React.FC<JobProgressProps> = ({ status, scheduledDate,
                             className={`w-8 h-8 md:w-10 md:h-10 rounded-full flex items-center justify-center border-4 transition-all duration-300 ${
                                 isCompleted 
                                     ? 'bg-brand border-brand text-white shadow-md' 
-                                    : 'bg-white border-slate-200 text-slate-300'
+                                    : 'bg-white border-slate-200 text-slate-500'
                             } ${isCurrent ? 'scale-110 ring-4 ring-red-50' : ''}`}
                         >
                             <Icon className="w-4 h-4 md:w-5 md:h-5" />
                         </div>
                         <span 
-                            className={`absolute top-10 md:top-12 text-[10px] font-black uppercase tracking-wider whitespace-nowrap transition-colors duration-300 ${
-                                isCompleted ? 'text-slate-900' : 'text-slate-300'
+                            className={`step-name absolute top-10 md:top-12 text-xs font-black uppercase tracking-wider whitespace-nowrap transition-colors duration-300 ${
+                                isCompleted ? 'text-slate-900' : 'text-slate-500'
                             } ${isCurrent ? 'text-brand scale-105' : ''}`}
                         >
                             {step.label}

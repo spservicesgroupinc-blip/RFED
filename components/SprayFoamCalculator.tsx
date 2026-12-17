@@ -1,6 +1,6 @@
 
 import React, { useMemo, useEffect, useState } from 'react';
-import { Loader2, Download, X } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { 
   CalculationMode, 
   EstimateRecord,
@@ -18,7 +18,7 @@ import { syncUp, logoutUser } from '../services/api';
 import { setActiveSession } from '../services/sessionStore';
 
 import LoginPage from './LoginPage';
-import { LandingPage } from './LandingPage';
+import { LandingPage, type EntryMode } from './LandingPage';
 import { Layout } from './Layout';
 import { Calculator } from './Calculator';
 import { Dashboard } from './Dashboard';
@@ -41,6 +41,7 @@ const SprayFoamCalculator: React.FC = () => {
   const { handleManualSync, forceRefresh } = useSync(); 
   const { loadEstimateForEditing, saveEstimate, handleDeleteEstimate, handleMarkPaid, saveCustomer, confirmWorkOrder, createPurchaseOrder } = useEstimates();
 
+  const [entryMode, setEntryMode] = useState<EntryMode>('admin');
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [autoTriggerCustomerModal, setAutoTriggerCustomerModal] = useState(false);
   const [initialDashboardFilter, setInitialDashboardFilter] = useState<'all' | 'work_orders'>('all');
@@ -297,11 +298,16 @@ const SprayFoamCalculator: React.FC = () => {
   };
 
   if (!ui.hasTrialAccess && !session) {
-      return <LandingPage onEnterApp={() => dispatch({ type: 'SET_TRIAL_ACCESS', payload: true })} />;
+      return <LandingPage onEnterApp={(mode) => {
+        setEntryMode(mode);
+        dispatch({ type: 'SET_TRIAL_ACCESS', payload: true });
+      }} />;
   }
 
   if (!session) {
-      return <LoginPage 
+      return <LoginPage
+          initialMode={entryMode}
+          onBack={() => dispatch({ type: 'SET_TRIAL_ACCESS', payload: false })}
           onLoginSuccess={(s) => { 
               setActiveSession(s);
               dispatch({ type: 'SET_SESSION', payload: s }); 
@@ -312,7 +318,7 @@ const SprayFoamCalculator: React.FC = () => {
       />;
   }
 
-  if (ui.isLoading) return <div className="flex h-screen items-center justify-center text-slate-400 bg-slate-900"><Loader2 className="animate-spin mr-2"/> Initializing Enterprise Workspace...</div>;
+  if (ui.isLoading) return <div className="flex h-screen items-center justify-center text-slate-400 bg-slate-900"><Loader2 className="animate-spin mr-2"/> Opening your workspace…</div>;
 
   if (session.role === 'crew') {
       return (
@@ -335,32 +341,12 @@ const SprayFoamCalculator: React.FC = () => {
       setView={(v) => dispatch({ type: 'SET_VIEW', payload: v })} 
       syncStatus={ui.syncStatus}
       onLogout={handleLogout}
-      onReset={resetCalculator}
       notification={ui.notification}
       clearNotification={() => dispatch({ type: 'SET_NOTIFICATION', payload: null })}
       onQuickAction={handleQuickAction}
       installPrompt={deferredPrompt}
       onInstall={handleInstallApp}
     >
-        {/* Persistent Floating Install Icon */}
-        {deferredPrompt && (
-          <div className="fixed bottom-6 right-6 z-[100] animate-in slide-in-from-bottom-10 fade-in duration-500">
-             <button 
-                onClick={handleInstallApp}
-                className="group flex items-center gap-3 bg-slate-900 text-white pl-4 pr-6 py-4 rounded-full shadow-2xl border-2 border-slate-700 hover:bg-brand hover:border-brand transition-all hover:scale-105 active:scale-95"
-                title="Install Desktop App"
-             >
-                <div className="bg-white/10 p-1.5 rounded-full group-hover:bg-white/20 transition-colors">
-                    <Download className="w-5 h-5 animate-pulse" />
-                </div>
-                <div className="flex flex-col items-start">
-                    <span className="text-[9px] font-black uppercase tracking-widest text-slate-400 group-hover:text-white/80 transition-colors leading-none mb-0.5">Desktop App</span>
-                    <span className="font-bold text-sm leading-none">Install Now</span>
-                </div>
-             </button>
-          </div>
-        )}
-
         {ui.view === 'dashboard' && (
             <Dashboard 
                 state={appData} 

@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect } from 'react';
-import { Plus, Archive, Phone, Mail, MapPin, ArrowLeft } from 'lucide-react';
+import { Plus, Archive, ChevronRight, Phone, Mail, MapPin, ArrowLeft } from 'lucide-react';
 import { CalculatorState, CustomerProfile, EstimateRecord } from '../types';
 
 interface CustomersProps {
@@ -83,7 +83,7 @@ export const Customers: React.FC<CustomersProps> = ({
             </div>
             
             <div className="bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden">
-                <div className="p-6 border-b border-slate-100 bg-slate-50 font-black uppercase text-[10px] tracking-widest text-slate-400">Job History</div>
+                <div className="p-6 border-b border-slate-100 bg-slate-50 font-black uppercase text-[10px] tracking-widest text-slate-400">Job history</div>
                 <div className="overflow-x-auto">
                     <table className="w-full text-sm text-left">
                     <thead className="bg-slate-50 text-[10px] font-black text-slate-300 uppercase tracking-widest border-b"><tr><th className="px-6 py-5">Date</th><th className="px-6 py-5">Status</th><th className="px-6 py-5">Quote</th><th className="px-6 py-5 text-right">Action</th></tr></thead>
@@ -105,10 +105,10 @@ export const Customers: React.FC<CustomersProps> = ({
             {/* Modal */}
             {isModalOpen && (
                 <div className="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-                    <div className="bg-white rounded-3xl w-full max-w-md p-8 shadow-2xl animate-in fade-in zoom-in duration-300">
-                        <h3 className="text-xl font-black text-slate-900 uppercase tracking-tight mb-8">Edit Profile</h3>
+                    <div className="bg-white rounded-3xl w-full max-w-md max-h-[90dvh] overflow-y-auto p-8 shadow-2xl animate-in fade-in zoom-in duration-300">
+                        <h3 className="text-xl font-black text-slate-900 uppercase tracking-tight mb-8">Edit profile</h3>
                         <div className="space-y-5">
-                            <div> <label className="block text-[10px] font-black text-slate-400 uppercase mb-2 ml-1 tracking-widest">Full Name</label> <input type="text" className="w-full border-2 border-slate-100 rounded-2xl p-4 font-bold" value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} autoFocus /> </div>
+                            <div> <label className="block text-[10px] font-black text-slate-400 uppercase mb-2 ml-1 tracking-widest">Full name</label> <input type="text" className="w-full border-2 border-slate-100 rounded-2xl p-4 font-bold" value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} autoFocus /> </div>
                             <div> <label className="block text-[10px] font-black text-slate-400 uppercase mb-2 ml-1 tracking-widest">Address</label> <input type="text" className="w-full border-2 border-slate-100 rounded-2xl p-4 font-bold" value={formData.address} onChange={e => setFormData({...formData, address: e.target.value})} /> </div>
                             <div className="grid grid-cols-2 gap-4">
                             <div> <label className="block text-[10px] font-black text-slate-400 uppercase mb-2 ml-1 tracking-widest">Phone</label> <input type="text" className="w-full border-2 border-slate-100 rounded-2xl p-4 font-bold" value={formData.phone} onChange={e => setFormData({...formData, phone: e.target.value})} /> </div>
@@ -116,7 +116,7 @@ export const Customers: React.FC<CustomersProps> = ({
                             </div>
                             <div className="flex gap-3 pt-6">
                                 <button onClick={() => setIsModalOpen(false)} className="flex-1 p-4 border-2 border-slate-100 rounded-2xl font-black uppercase text-xs tracking-widest text-slate-400 hover:bg-slate-50 transition-colors">Cancel</button>
-                                <button onClick={handleSave} className="flex-1 p-4 bg-brand text-white rounded-2xl font-black uppercase text-xs tracking-widest hover:bg-brand-hover shadow-lg shadow-red-200 transition-all">Save Profile</button>
+                                <button onClick={handleSave} className="flex-1 p-4 bg-brand text-white rounded-2xl font-black uppercase text-xs tracking-widest hover:bg-brand-hover shadow-lg shadow-red-200 transition-all">Save profile</button>
                             </div>
                         </div>
                     </div>
@@ -129,51 +129,39 @@ export const Customers: React.FC<CustomersProps> = ({
   // List View
   return (
     <div className="space-y-6 animate-in fade-in zoom-in duration-200">
-        <div className="flex justify-between items-end">
-            <div>
-                <h2 className="text-2xl font-black text-slate-900 uppercase tracking-tight">Customer Database</h2>
-                <p className="text-slate-500 font-medium text-sm">CRM & History Management</p>
-            </div>
-            <button onClick={() => handleOpenModal()} className="bg-slate-900 text-white px-6 py-3 rounded-xl font-black text-xs uppercase tracking-widest flex items-center gap-2"> <Plus className="w-4 h-4" /> Add Lead </button>
+        <div className="screen-heading">
+            <h1>Customers</h1>
+            <button onClick={() => handleOpenModal()} className="primary"><Plus size={18} /> Add customer</button>
         </div>
-        <div className="bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden">
-            <table className="w-full text-sm text-left">
-                <thead className="bg-slate-50 text-[10px] font-black text-slate-400 uppercase tracking-widest"><tr><th className="px-6 py-5">Client Name</th><th className="px-6 py-5">Contact</th><th className="px-6 py-5">Job History</th><th className="px-6 py-5 text-right">Action</th></tr></thead>
-                <tbody className="divide-y divide-slate-100">
-                    {state.customers.filter(c => c.status !== 'Archived').length === 0 ? (<tr><td colSpan={4} className="p-12 text-center text-slate-300 italic">No customers active.</td></tr>) : (
-                        state.customers.filter(c => c.status !== 'Archived').map(c => {
-                            const jobCount = state.savedEstimates.filter(e => e.customerId === c.id || e.customer?.id === c.id).length;
-                            return (
-                                <tr 
-                                    key={c.id} 
-                                    className="hover:bg-slate-50 transition-colors cursor-pointer group"
-                                    onClick={() => onSelectCustomer(c.id)}
-                                >
-                                    <td className="px-6 py-5 font-bold text-slate-800 group-hover:text-brand transition-colors">{c.name}</td>
-                                    <td className="px-6 py-5 text-xs text-slate-500">{c.phone || c.email || 'No contact info'}</td>
-                                    <td className="px-6 py-5"> <span className="bg-slate-100 px-2 py-1 rounded text-[10px] font-black text-slate-600 uppercase tracking-tighter">{jobCount} Projects</span> </td>
-                                    <td className="px-6 py-5 text-right flex justify-end gap-2">
-                                        <button className="text-xs font-black text-brand uppercase tracking-widest p-2 hover:bg-red-50 rounded-lg">Details</button>
-                                        <button 
-                                            onClick={(e) => { e.stopPropagation(); onArchiveCustomer(c.id); }} 
-                                            className="p-2 text-slate-200 hover:text-slate-400 z-10"
-                                        >
-                                            <Archive className="w-4 h-4"/>
-                                        </button>
-                                    </td>
-                                </tr>
-                            );
-                        })
-                    )}
-                </tbody>
-            </table>
-        </div>
+        <ul className="customer-list">
+          {state.customers.every(c => c.status === 'Archived') && (
+            <li className="text-slate-500">No active customers.</li>
+          )}
+          {state.customers.filter(c => c.status !== 'Archived').map(c => {
+            const jobs = state.savedEstimates.filter(e => e.customerId === c.id || e.customer?.id === c.id).length;
+            return (
+              <li key={c.id}>
+                <button className="customer-row" onClick={() => onSelectCustomer(c.id)}>
+                  <span>
+                    <strong>{c.name}</strong>
+                    <span>{c.phone || c.email || 'No contact details'}</span>
+                  </span>
+                  <span>{jobs} {jobs === 1 ? 'job' : 'jobs'}</span>
+                  <ChevronRight size={20} />
+                </button>
+                <button onClick={() => onArchiveCustomer(c.id)} aria-label={`Archive ${c.name}`}>
+                  <Archive size={18} />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
         {isModalOpen && (
             <div className="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-                <div className="bg-white rounded-3xl w-full max-w-md p-8 shadow-2xl animate-in fade-in zoom-in duration-300">
-                    <h3 className="text-xl font-black text-slate-900 uppercase tracking-tight mb-8">Customer Profile</h3>
+                <div className="bg-white rounded-3xl w-full max-w-md max-h-[90dvh] overflow-y-auto p-8 shadow-2xl animate-in fade-in zoom-in duration-300">
+                    <h3 className="text-xl font-black text-slate-900 uppercase tracking-tight mb-8">Customer profile</h3>
                     <div className="space-y-5">
-                        <div> <label className="block text-[10px] font-black text-slate-400 uppercase mb-2 ml-1 tracking-widest">Full Name</label> <input type="text" className="w-full border-2 border-slate-100 rounded-2xl p-4 font-bold" value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} autoFocus /> </div>
+                        <div> <label className="block text-[10px] font-black text-slate-400 uppercase mb-2 ml-1 tracking-widest">Full name</label> <input type="text" className="w-full border-2 border-slate-100 rounded-2xl p-4 font-bold" value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} autoFocus /> </div>
                         <div> <label className="block text-[10px] font-black text-slate-400 uppercase mb-2 ml-1 tracking-widest">Address</label> <input type="text" className="w-full border-2 border-slate-100 rounded-2xl p-4 font-bold" value={formData.address} onChange={e => setFormData({...formData, address: e.target.value})} /> </div>
                         <div className="grid grid-cols-2 gap-4">
                         <div> <label className="block text-[10px] font-black text-slate-400 uppercase mb-2 ml-1 tracking-widest">Phone</label> <input type="text" className="w-full border-2 border-slate-100 rounded-2xl p-4 font-bold" value={formData.phone} onChange={e => setFormData({...formData, phone: e.target.value})} /> </div>
@@ -181,7 +169,7 @@ export const Customers: React.FC<CustomersProps> = ({
                         </div>
                         <div className="flex gap-3 pt-6">
                             <button onClick={() => setIsModalOpen(false)} className="flex-1 p-4 border-2 border-slate-100 rounded-2xl font-black uppercase text-xs tracking-widest text-slate-400 hover:bg-slate-50 transition-colors">Cancel</button>
-                            <button onClick={handleSave} className="flex-1 p-4 bg-brand text-white rounded-2xl font-black uppercase text-xs tracking-widest hover:bg-brand-hover shadow-lg shadow-red-200 transition-all">Save Profile</button>
+                            <button onClick={handleSave} className="flex-1 p-4 bg-brand text-white rounded-2xl font-black uppercase text-xs tracking-widest hover:bg-brand-hover shadow-lg shadow-red-200 transition-all">Save profile</button>
                         </div>
                     </div>
                 </div>

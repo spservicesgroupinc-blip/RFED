@@ -11,6 +11,8 @@ import {
   Mail,
   ShieldCheck,
 } from 'lucide-react';
+import { ShopHeader } from './Brand';
+import type { EntryMode } from './LandingPage';
 import { UserSession } from '../types';
 import {
   loginUser,
@@ -21,6 +23,8 @@ import {
 } from '../services/api';
 
 interface LoginPageProps {
+  initialMode: EntryMode;
+  onBack: () => void;
   onLoginSuccess: (session: UserSession) => void;
   installPrompt: any;
   onInstall: () => void;
@@ -58,12 +62,14 @@ async function createPkceBundle(): Promise<PkceBundle> {
 }
 
 const LoginPage: React.FC<LoginPageProps> = ({
+  initialMode,
+  onBack,
   onLoginSuccess,
   installPrompt,
   onInstall,
 }) => {
-  const [activeTab, setActiveTab] = useState<'admin' | 'crew'>('admin');
-  const [isSignup, setIsSignup] = useState(false);
+  const [activeTab, setActiveTab] = useState<'admin' | 'crew'>(initialMode === 'crew' ? 'crew' : 'admin');
+  const [isSignup, setIsSignup] = useState(initialMode === 'signup');
   const [isLoading, setIsLoading] = useState(false);
   const [isWorkosLoading, setIsWorkosLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -276,60 +282,31 @@ const LoginPage: React.FC<LoginPageProps> = ({
   const busy = isLoading || isWorkosLoading;
 
   return (
-    <div className="min-h-[100dvh] flex items-center justify-center p-4 bg-slate-100">
-      <div className="bg-white w-full max-w-md rounded-2xl shadow-xl overflow-hidden animate-in fade-in zoom-in duration-300 relative border border-slate-200/80">
-        {/* PWA Install Banner */}
-        {installPrompt && (
-          <button
-            type="button"
-            onClick={onInstall}
-            className="w-full min-h-[44px] bg-emerald-600 text-white py-2.5 px-4 text-xs font-bold uppercase tracking-widest flex items-center justify-center gap-2 hover:bg-emerald-700 active:scale-[0.99] transition-all"
-          >
-            <Download className="w-4 h-4" /> Install Desktop/Mobile App
-          </button>
-        )}
-
-        {/* Header */}
-        <div className="bg-slate-900 p-8 sm:p-10 text-center relative overflow-hidden">
-          <div className="relative z-10 flex flex-col items-center justify-center select-none">
-            <div className="flex items-center gap-2 mb-2">
-              <div className="bg-brand text-white px-2 py-0.5 -skew-x-12 transform origin-bottom-left shadow-sm flex items-center justify-center">
-                <span className="skew-x-12 font-black text-3xl tracking-tighter">
-                  RFE
-                </span>
-              </div>
-              <span className="text-3xl font-black italic tracking-tighter text-white leading-none">
-                RFE
-              </span>
-            </div>
-            <span className="text-[0.6rem] font-bold tracking-[0.2em] text-brand-yellow bg-black px-2 py-0.5 leading-none">
-              FOAM EQUIPMENT
-            </span>
-            <p className="text-slate-400 text-xs mt-4 uppercase tracking-widest font-bold">
-              Professional Estimation Suite
-            </p>
-          </div>
-          <div className="absolute inset-0 opacity-20 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-brand via-slate-900 to-slate-900" />
-        </div>
-
+    <>
+      <ShopHeader onBack={onBack} />
+      <main className="auth-wrap">
+        <div className="auth-panel">
+        <h1 className="app-kicker">RFE Foam Pro</h1>
         {/* Tab Switcher */}
-        <div className="flex border-b border-slate-100">
+        <div className="flex border-b border-slate-200">
           <button
             type="button"
+            aria-pressed={activeTab === 'admin'}
             onClick={() => {
               setActiveTab('admin');
               setError(null);
             }}
             className={`flex-1 min-h-[48px] py-3.5 text-sm font-bold uppercase tracking-wider transition-colors ${
               activeTab === 'admin'
-                ? 'text-brand border-b-2 border-brand'
+                ? 'text-[#A81A20] border-b-2 border-brand'
                 : 'text-slate-500 hover:text-slate-700'
             }`}
           >
-            Admin Access
+            Admin
           </button>
           <button
             type="button"
+            aria-pressed={activeTab === 'crew'}
             onClick={() => {
               setActiveTab('crew');
               setError(null);
@@ -337,22 +314,22 @@ const LoginPage: React.FC<LoginPageProps> = ({
             }}
             className={`flex-1 min-h-[48px] py-3.5 text-sm font-bold uppercase tracking-wider transition-colors ${
               activeTab === 'crew'
-                ? 'text-brand border-b-2 border-brand'
+                ? 'text-[#A81A20] border-b-2 border-brand'
                 : 'text-slate-500 hover:text-slate-700'
             }`}
           >
-            Crew Login
+            Crew
           </button>
         </div>
 
         {/* Form Container */}
-        <div className="p-6 sm:p-8">
-          <h2 className="text-xl font-bold text-slate-900 mb-5 text-center tracking-tight">
+        <div className="pt-6">
+          <h2 className="text-2xl font-bold text-slate-900 mb-5 tracking-tight">
             {activeTab === 'crew'
-              ? 'Job Execution Portal'
+              ? 'Crew sign in'
               : isSignup
-                ? 'Create Company Account'
-                : 'Welcome Back'}
+                ? 'Create a company account'
+                : 'Admin sign in'}
           </h2>
 
           {error && (
@@ -401,16 +378,15 @@ const LoginPage: React.FC<LoginPageProps> = ({
             {activeTab === 'admin' && isSignup && (
               <>
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 uppercase mb-1.5 ml-1">
-                    Company Name
+                  <label htmlFor="company-name" className="block text-sm font-semibold mb-1.5">
+                    Company name
                   </label>
                   <div className="relative">
-                    <Building2 className="absolute left-3.5 top-3.5 w-5 h-5 text-slate-400 pointer-events-none" />
-                    <input
-                      type="text"
+                    <Building2 className="absolute left-3.5 top-4 w-5 h-5 text-slate-400 pointer-events-none" />
+                    <input id="company-name" type="text"
                       required
                       autoComplete="organization"
-                      className="w-full min-h-[48px] pl-11 pr-4 py-2.5 text-base bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-brand outline-none transition-all"
+                      className="w-full pl-11 pr-4"
                       placeholder="Acme Insulation LLC"
                       value={formData.companyName}
                       onChange={(e) =>
@@ -421,15 +397,14 @@ const LoginPage: React.FC<LoginPageProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 uppercase mb-1.5 ml-1">
-                    Company ID (Optional, for Crew Login)
+                  <label htmlFor="company-id" className="block text-sm font-semibold mb-1.5">
+                    Company ID (optional for crew sign in)
                   </label>
                   <div className="relative">
-                    <User className="absolute left-3.5 top-3.5 w-5 h-5 text-slate-400 pointer-events-none" />
-                    <input
-                      type="text"
+                    <User className="absolute left-3.5 top-4 w-5 h-5 text-slate-400 pointer-events-none" />
+                    <input id="company-id" type="text"
                       autoComplete="username"
-                      className="w-full min-h-[48px] pl-11 pr-4 py-2.5 text-base bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-brand outline-none transition-all"
+                      className="w-full pl-11 pr-4"
                       placeholder="acme-foam"
                       value={formData.username}
                       onChange={(e) =>
@@ -443,17 +418,16 @@ const LoginPage: React.FC<LoginPageProps> = ({
 
             {activeTab === 'admin' ? (
               <div>
-                <label className="block text-xs font-bold text-slate-600 uppercase mb-1.5 ml-1">
-                  {isSignup ? 'Work Email' : 'Work Email or Company ID'}
+                <label htmlFor="email" className="block text-sm font-semibold mb-1.5">
+                  {isSignup ? 'Work email' : 'Work email or Company ID'}
                 </label>
                 <div className="relative">
-                  <Mail className="absolute left-3.5 top-3.5 w-5 h-5 text-slate-400 pointer-events-none" />
-                  <input
-                    type={isSignup ? 'email' : 'text'}
+                  <Mail className="absolute left-3.5 top-4 w-5 h-5 text-slate-400 pointer-events-none" />
+                  <input id="email" type={isSignup ? 'email' : 'text'}
                     inputMode="email"
                     autoComplete="email"
                     required
-                    className="w-full min-h-[48px] pl-11 pr-4 py-2.5 text-base bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-brand outline-none transition-all"
+                    className="w-full pl-11 pr-4"
                     placeholder="you@company.com"
                     value={formData.email}
                     onChange={(e) =>
@@ -464,16 +438,15 @@ const LoginPage: React.FC<LoginPageProps> = ({
               </div>
             ) : (
               <div>
-                <label className="block text-xs font-bold text-slate-600 uppercase mb-1.5 ml-1">
-                  Company ID or Email
+                <label htmlFor="crew-company" className="block text-sm font-semibold mb-1.5">
+                  Company ID or email
                 </label>
                 <div className="relative">
-                  <User className="absolute left-3.5 top-3.5 w-5 h-5 text-slate-400 pointer-events-none" />
-                  <input
-                    type="text"
+                  <User className="absolute left-3.5 top-4 w-5 h-5 text-slate-400 pointer-events-none" />
+                  <input id="crew-company" type="text"
                     autoComplete="username"
                     required
-                    className="w-full min-h-[48px] pl-11 pr-4 py-2.5 text-base bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-brand outline-none transition-all"
+                    className="w-full pl-11 pr-4"
                     placeholder="company123"
                     value={formData.username}
                     onChange={(e) =>
@@ -486,17 +459,16 @@ const LoginPage: React.FC<LoginPageProps> = ({
 
             {activeTab === 'admin' ? (
               <div>
-                <label className="block text-xs font-bold text-slate-600 uppercase mb-1.5 ml-1">
+                <label htmlFor="password" className="block text-sm font-semibold mb-1.5">
                   Password
                 </label>
                 <div className="relative">
-                  <Lock className="absolute left-3.5 top-3.5 w-5 h-5 text-slate-400 pointer-events-none" />
-                  <input
-                    type="password"
+                  <Lock className="absolute left-3.5 top-4 w-5 h-5 text-slate-400 pointer-events-none" />
+                  <input id="password" type="password"
                     required
                     minLength={isSignup ? 8 : 4}
                     autoComplete={isSignup ? 'new-password' : 'current-password'}
-                    className="w-full min-h-[48px] pl-11 pr-4 py-2.5 text-base bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-brand outline-none transition-all"
+                    className="w-full pl-11 pr-4"
                     placeholder={isSignup ? 'Min. 8 characters' : '••••••••'}
                     value={formData.password}
                     onChange={(e) =>
@@ -507,17 +479,16 @@ const LoginPage: React.FC<LoginPageProps> = ({
               </div>
             ) : (
               <div>
-                <label className="block text-xs font-bold text-slate-600 uppercase mb-1.5 ml-1">
-                  Crew Access PIN
+                <label htmlFor="crew-pin" className="block text-sm font-semibold mb-1.5">
+                  Crew PIN
                 </label>
                 <div className="relative">
-                  <KeyRound className="absolute left-3.5 top-3.5 w-5 h-5 text-slate-400 pointer-events-none" />
-                  <input
-                    type="password"
+                  <KeyRound className="absolute left-3.5 top-4 w-5 h-5 text-slate-400 pointer-events-none" />
+                  <input id="crew-pin" type="password"
                     inputMode="numeric"
                     autoComplete="one-time-code"
                     required
-                    className="w-full min-h-[48px] pl-11 pr-4 py-2.5 text-base bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-brand outline-none transition-all"
+                    className="w-full pl-11 pr-4"
                     placeholder="Enter PIN"
                     value={formData.crewPin}
                     onChange={(e) =>
@@ -531,7 +502,7 @@ const LoginPage: React.FC<LoginPageProps> = ({
             <button
               type="submit"
               disabled={busy}
-              className="w-full min-h-[48px] bg-brand hover:bg-brand-hover active:scale-[0.98] disabled:opacity-60 text-white font-bold py-3 rounded-xl shadow-lg shadow-red-200 transition-all flex items-center justify-center gap-2 mt-4"
+              className="primary w-full"
             >
               {isLoading ? (
                 <>
@@ -541,10 +512,10 @@ const LoginPage: React.FC<LoginPageProps> = ({
               ) : (
                 <>
                   {activeTab === 'crew'
-                    ? 'Access Jobs'
+                    ? 'View jobs'
                     : isSignup
-                      ? 'Create Account'
-                      : 'Sign In'}
+                      ? 'Create account'
+                      : 'Sign in'}
                   <ArrowRight className="w-5 h-5" />
                 </>
               )}
@@ -559,7 +530,7 @@ const LoginPage: React.FC<LoginPageProps> = ({
                   setIsSignup(!isSignup);
                   setError(null);
                 }}
-                className="min-h-[44px] px-3 text-sm text-slate-600 hover:text-brand font-medium transition-colors"
+                className="min-h-[44px] px-3 text-sm text-[#A81A20] underline underline-offset-4 font-semibold transition-colors"
               >
                 {isSignup
                   ? 'Already have an account? Sign in'
@@ -575,8 +546,14 @@ const LoginPage: React.FC<LoginPageProps> = ({
             </div>
           )}
         </div>
-      </div>
-    </div>
+        </div>
+        {installPrompt && (
+          <button className="secondary mx-auto mt-4" onClick={onInstall}>
+            <Download size={18} /> Install Foam Pro
+          </button>
+        )}
+      </main>
+    </>
   );
 };
 

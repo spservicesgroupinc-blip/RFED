@@ -1,6 +1,6 @@
 
 import React, { useMemo, useState, useEffect } from 'react';
-import { DollarSign, HardHat, Receipt, Filter, Plus, Trash, CheckCircle2, AlertCircle, Clock, TrendingUp, TrendingDown, Wallet, PieChart, Fuel, ArrowRight, AlertTriangle, BarChart3, RefreshCw, Droplet } from 'lucide-react';
+import { HardHat, Warehouse, Filter, Plus, Trash, CheckCircle2, AlertCircle, Clock, TrendingUp, TrendingDown, Wallet, PieChart, ArrowRight, AlertTriangle, RefreshCw } from 'lucide-react';
 import { CalculatorState, EstimateRecord } from '../types';
 
 interface DashboardProps {
@@ -124,7 +124,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const handlePaidClick = (id: string, e: React.MouseEvent) => {
       e.stopPropagation();
       e.preventDefault();
-      if (confirm("Mark this invoice as PAID in full? This will finalize Profit & Loss for this job.")) {
+      if (confirm("Mark this invoice as PAID in full? This will finalize profit and loss for this job.")) {
           if (onMarkPaid) onMarkPaid(id);
       }
   };
@@ -132,7 +132,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const TabButton = ({ id, label, icon: Icon }: any) => (
       <button 
         onClick={() => setActiveTab(id)}
-        className={`flex items-center gap-2 px-6 py-3 rounded-t-2xl font-black text-xs uppercase tracking-widest transition-all ${
+        className={`flex items-center gap-2 px-2 sm:px-6 py-3 rounded-t-2xl font-bold text-sm transition-all ${
             activeTab === id 
             ? 'bg-white text-slate-900 border-t border-x border-slate-200 -mb-px relative z-10' 
             : 'bg-slate-100 text-slate-400 hover:bg-slate-200'
@@ -145,160 +145,78 @@ export const Dashboard: React.FC<DashboardProps> = ({
   return (
     <div className="space-y-6 animate-in fade-in zoom-in duration-200">
         
-        {/* TOP METRICS ROW */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            
-            {/* INVENTORY HEALTH BANNER (2/3 Width) */}
-            <div 
-                onClick={onGoToWarehouse}
-                className={`lg:col-span-2 p-5 rounded-2xl shadow-lg flex flex-col md:flex-row items-center justify-between cursor-pointer relative overflow-hidden group hover:scale-[1.01] transition-all ${
-                    inventoryHealth.hasShortage 
-                    ? 'bg-red-600 text-white shadow-red-200' 
-                    : 'bg-slate-900 text-white shadow-slate-200'
-                }`}
-            >
-                {/* Background decoration */}
-                <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-15 transition-opacity">
-                    <Fuel className="w-32 h-32 -rotate-12 translate-x-8 -translate-y-8" />
-                </div>
-
-                <div className="flex items-center gap-5 relative z-10 w-full md:w-auto">
-                    <div className={`p-3 rounded-xl shadow-lg transition-transform ${
-                        inventoryHealth.hasShortage ? 'bg-white text-red-600' : 'bg-brand text-white shadow-red-900/20'
-                    }`}>
-                        {inventoryHealth.hasShortage ? <AlertTriangle className="w-6 h-6 animate-pulse" /> : <Fuel className="w-6 h-6" />}
-                    </div>
-                    <div>
-                        <div className="text-[10px] font-black uppercase tracking-widest opacity-80 mb-1 flex items-center gap-2">
-                            {inventoryHealth.hasShortage ? 'CRITICAL SHORTAGE DETECTED' : 'WAREHOUSE STOCK'}
-                        </div>
-                        <div className="flex items-baseline gap-6">
-                            <div>
-                                <span className="text-2xl font-black">{inventoryHealth.ocStock.toFixed(2)}</span>
-                                <span className="text-xs font-bold opacity-70 ml-1">OC Sets</span>
-                                {inventoryHealth.ocShortage > 0 && (
-                                    <div className="text-[10px] font-black bg-white/20 px-2 py-0.5 rounded mt-1">SHORT: {inventoryHealth.ocShortage.toFixed(2)}</div>
-                                )}
-                            </div>
-                            <div className="w-px h-8 bg-white/20"></div>
-                            <div>
-                                <span className="text-2xl font-black">{inventoryHealth.ccStock.toFixed(2)}</span>
-                                <span className="text-xs font-bold opacity-70 ml-1">CC Sets</span>
-                                {inventoryHealth.ccShortage > 0 && (
-                                    <div className="text-[10px] font-black bg-white/20 px-2 py-0.5 rounded mt-1">SHORT: {inventoryHealth.ccShortage.toFixed(2)}</div>
-                                )}
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                
-                {/* Pipeline Context (Desktop) */}
-                <div className="hidden md:flex flex-col items-end relative z-10 border-r border-white/10 pr-6 mr-6 h-full justify-center">
-                    <div className="text-[9px] font-black uppercase tracking-widest opacity-60 mb-1">Pipeline Demand (Drafts)</div>
-                    <div className="flex gap-4 text-xs font-bold opacity-90">
-                        <span>OC: {inventoryHealth.pipelineOc.toFixed(1)} Needed</span>
-                        <span>CC: {inventoryHealth.pipelineCc.toFixed(1)} Needed</span>
-                    </div>
-                </div>
-                
-                <div className="relative z-10 flex items-center gap-2 mt-4 md:mt-0">
-                    <span className="text-xs font-bold uppercase tracking-widest hidden md:block opacity-80 group-hover:opacity-100 transition-colors">
-                        {inventoryHealth.hasShortage ? 'Resolve Shortages' : 'Manage Inventory'}
-                    </span>
-                    <div className={`p-2 rounded-full transition-colors ${inventoryHealth.hasShortage ? 'bg-white text-red-600' : 'bg-slate-800 group-hover:bg-brand'}`}>
-                        <ArrowRight className="w-4 h-4" />
-                    </div>
-                </div>
-            </div>
-
-            {/* LIFETIME USAGE & REPORT (1/3 Width) */}
-            <div 
-                className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex flex-col justify-between hover:border-slate-300 transition-colors group cursor-pointer"
-                onClick={() => {
-                    onGoToWarehouse();
-                }}
-            >
-                <div className="flex justify-between items-start">
-                    <div>
-                        <div className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2 flex items-center gap-1">
-                            <Droplet className="w-3 h-3 text-brand" /> Lifetime Usage
-                        </div>
-                        <div className="text-2xl font-black text-slate-900">
-                            {(state.lifetimeUsage.openCell + state.lifetimeUsage.closedCell).toFixed(2)}
-                            <span className="text-xs font-bold text-slate-400 ml-1">Sets</span>
-                        </div>
-                        <div className="text-[10px] text-slate-500 font-bold mt-1">
-                            Running Total (Maintenance)
-                        </div>
-                    </div>
-                    <div className="bg-slate-50 p-2 rounded-lg group-hover:bg-slate-100 transition-colors">
-                        <BarChart3 className="w-5 h-5 text-slate-400 group-hover:text-brand" />
-                    </div>
-                </div>
-                <div className="mt-4 pt-3 border-t border-slate-100 flex justify-between items-center text-xs font-bold text-slate-500">
-                    <span>OC: {state.lifetimeUsage.openCell.toFixed(1)}</span>
-                    <span>CC: {state.lifetimeUsage.closedCell.toFixed(1)}</span>
-                </div>
-            </div>
-
+        <div className="screen-heading">
+          <h1>Jobs</h1>
+          <button onClick={onNewEstimate} className="primary"><Plus size={19} /> New estimate</button>
         </div>
+        <button className="inventory-summary" onClick={onGoToWarehouse}>
+          <span className="inventory-link">
+            {inventoryHealth.hasShortage ? <AlertTriangle /> : <Warehouse />}
+            {inventoryHealth.hasShortage ? 'Stock shortage' : 'Warehouse stock'}
+            <ArrowRight size={18} />
+          </span>
+          {([
+            ['Open cell', inventoryHealth.ocStock, inventoryHealth.ocShortage, inventoryHealth.pipelineOc],
+            ['Closed cell', inventoryHealth.ccStock, inventoryHealth.ccShortage, inventoryHealth.pipelineCc],
+          ] as const).map(([label, stock, shortage, demand]) => (
+            <span key={label}>
+              {label}
+              <strong>{stock.toFixed(2)} sets</strong>
+              {shortage > 0 && <b>Short by {shortage.toFixed(2)} sets</b>}
+              <small>{demand.toFixed(1)} needed for drafts</small>
+            </span>
+          ))}
+          <span>
+            Lifetime use
+            <strong>{(state.lifetimeUsage.openCell + state.lifetimeUsage.closedCell).toFixed(2)} sets</strong>
+            <small>Open {state.lifetimeUsage.openCell.toFixed(1)} · Closed {state.lifetimeUsage.closedCell.toFixed(1)}</small>
+          </span>
+        </button>
 
         {/* Tabs */}
         <div className="flex border-b border-slate-200 gap-2">
             <TabButton id="overview" label="Operations" icon={HardHat} />
-            <TabButton id="financials" label="Profit & Loss" icon={TrendingUp} />
+            <TabButton id="financials" label="Profit & loss" icon={TrendingUp} />
         </div>
 
         {/* OPERATIONS VIEW */}
         {activeTab === 'overview' && (
             <>
-                <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                    <button onClick={() => setDashboardFilter('all')} className={`text-left p-6 rounded-2xl shadow-lg relative overflow-hidden transition-all transform hover:scale-[1.01] ring-2 ${dashboardFilter === 'all' ? 'ring-brand bg-slate-900 text-white' : 'ring-transparent bg-white text-slate-900 border border-slate-200'}`}>
-                        {dashboardFilter === 'all' && <div className="absolute top-0 right-0 p-4 opacity-10 text-white"><DollarSign className="w-24 h-24" /></div>}
-                        <p className={`font-medium text-xs uppercase tracking-wider mb-2 ${dashboardFilter === 'all' ? 'text-slate-400' : 'text-slate-500'}`}>Active Pipeline</p>
-                        <p className="text-2xl font-bold">${dashboardStats.totalValue.toLocaleString(undefined, {maximumFractionDigits: 0})}</p>
-                        <p className={`text-xs mt-2 ${dashboardFilter === 'all' ? 'text-slate-500' : 'text-slate-400'}`}>{state.savedEstimates.filter(e => e.status !== 'Paid' && e.status !== 'Archived').length} Active Jobs</p>
+                <div className="job-filters" aria-label="Filter jobs" role="group">
+                  {([
+                    ['all', 'Active jobs', state.savedEstimates.filter(e => e.status !== 'Paid' && e.status !== 'Archived').length],
+                    ['review', 'Ready for review', dashboardStats.reviewNeeded],
+                    ['work_orders', 'In progress', state.savedEstimates.filter(e => e.status === 'Work Order' && e.executionStatus !== 'Completed').length],
+                    ['invoices', 'Unpaid invoices', state.savedEstimates.filter(e => e.status === 'Invoiced').length],
+                  ] as const).map(([filter, label, count]) => (
+                    <button key={filter} aria-pressed={dashboardFilter === filter} onClick={() => setDashboardFilter(filter)}>
+                      {label}<strong>{count}</strong>
                     </button>
-                    
-                    <button onClick={() => setDashboardFilter('review')} className={`text-left p-6 rounded-2xl relative overflow-hidden border transition-all transform hover:scale-[1.01] ring-2 ${dashboardFilter === 'review' ? 'ring-emerald-500 bg-emerald-50 border-emerald-200' : 'ring-transparent bg-white border-slate-200'}`}>
-                        <div className="absolute top-0 right-0 p-4 opacity-10 text-emerald-600"><CheckCircle2 className="w-24 h-24" /></div>
-                        <p className="text-slate-500 font-medium text-xs uppercase tracking-wider mb-2">Review Needed</p>
-                        <p className="text-3xl font-bold text-slate-800">{dashboardStats.reviewNeeded}</p>
-                        <p className="text-xs text-emerald-600 font-bold mt-2">Jobs Completed</p>
-                    </button>
-
-                    <button onClick={() => setDashboardFilter('work_orders')} className={`text-left p-6 rounded-2xl relative overflow-hidden border transition-all transform hover:scale-[1.01] ring-2 ${dashboardFilter === 'work_orders' ? 'ring-brand bg-red-50 border-red-200' : 'ring-transparent bg-white border-slate-200'}`}>
-                        <div className="absolute top-0 right-0 p-4 opacity-5 text-brand"><HardHat className="w-24 h-24" /></div>
-                        <p className="text-slate-500 font-medium text-xs uppercase tracking-wider mb-2">In Progress</p>
-                        <p className="text-3xl font-bold text-slate-800">{state.savedEstimates.filter(e => e.status === 'Work Order' && e.executionStatus !== 'Completed').length}</p>
-                    </button>
-
-                    <button onClick={() => setDashboardFilter('invoices')} className={`text-left p-6 rounded-2xl relative overflow-hidden border transition-all transform hover:scale-[1.01] ring-2 ${dashboardFilter === 'invoices' ? 'ring-sky-500 bg-sky-50 border-sky-200' : 'ring-transparent bg-white border-slate-200'}`}>
-                        <div className="absolute top-0 right-0 p-4 opacity-5 text-sky-600"><Receipt className="w-24 h-24" /></div>
-                        <p className="text-slate-500 font-medium text-xs uppercase tracking-wider mb-2">Pending Payment</p>
-                        <p className="text-3xl font-bold text-slate-800">{state.savedEstimates.filter(e => e.status === 'Invoiced').length}</p>
-                    </button>
+                  ))}
                 </div>
+                <p className="text-sm text-slate-500">Active job value <strong className="text-slate-900">
+                  ${dashboardStats.totalValue.toLocaleString(undefined, {maximumFractionDigits: 0})}
+                </strong></p>
 
                 <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
                     <div className="p-4 md:p-6 border-b border-slate-100 flex flex-col md:flex-row md:justify-between md:items-center gap-4">
                         <h2 className="text-lg font-bold text-slate-800">
-                            {dashboardFilter === 'all' ? 'All Active Jobs' : 
-                            dashboardFilter === 'review' ? 'Ready for Review & Invoice' : 
-                            dashboardFilter === 'work_orders' ? 'Crew In Progress' : 'Unpaid Invoices'}
+                            {dashboardFilter === 'all' ? 'All active jobs' :
+                            dashboardFilter === 'review' ? 'Ready for review' :
+                            dashboardFilter === 'work_orders' ? 'Work in progress' : 'Unpaid invoices'}
                         </h2>
                         <div className="flex gap-2">
                             {/* SYNC UPDATES BUTTON */}
                             <button onClick={onSync} className="bg-white border border-slate-200 text-slate-600 hover:text-brand hover:border-brand px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-all"> 
-                                <RefreshCw className="w-4 h-4" /> Sync Updates 
+                                <RefreshCw className="w-4 h-4" /> Refresh
                             </button>
 
                             {dashboardFilter !== 'all' && ( <button onClick={() => setDashboardFilter('all')} className="px-3 py-2 text-xs text-slate-500 hover:bg-slate-100 rounded-lg"> <Filter className="w-4 h-4 inline mr-1" /> Clear </button> )}
-                            <button onClick={onNewEstimate} className="bg-brand hover:bg-brand-hover text-white px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 shadow-md shadow-red-200"> <Plus className="w-4 h-4" /> New Estimate </button>
+
                         </div>
                     </div>
                     <div className="overflow-x-auto">
-                        <table className="w-full text-sm text-left">
+                        <table className="jobs-table w-full text-sm text-left">
                             <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold tracking-wider">
                                 <tr><th className="px-6 py-4">Customer</th><th className="px-6 py-4">Status</th><th className="px-6 py-4">Value</th><th className="px-6 py-4 text-right">Actions</th></tr>
                             </thead>
@@ -310,7 +228,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                                         <tr key={est.id} className="hover:bg-slate-50 transition-colors cursor-pointer" onClick={() => onEditEstimate(est)}>
                                             <td className="px-6 py-4">
                                                 <div className="font-bold text-slate-800 flex items-center gap-2">
-                                                    {est.customer?.name}
+                                                    <button className="text-left min-h-11">{est.customer?.name}</button>
                                                     {est.status === 'Paid' && <span className="bg-green-100 text-green-700 text-[9px] px-1.5 py-0.5 rounded uppercase tracking-wider">Paid</span>}
                                                 </div>
                                                 <div className="text-[10px] text-slate-400 font-medium">{new Date(est.date).toLocaleDateString()}</div>
@@ -319,11 +237,11 @@ export const Dashboard: React.FC<DashboardProps> = ({
                                                 {/* Dynamic Status Badges */}
                                                 {est.status === 'Work Order' && est.executionStatus === 'Completed' ? (
                                                     <span className="flex items-center gap-1 bg-emerald-100 text-emerald-700 px-2 py-1 rounded-full text-[10px] font-black uppercase tracking-tighter w-fit">
-                                                        <CheckCircle2 className="w-3 h-3" /> Review Needed
+                                                        <CheckCircle2 className="w-3 h-3" /> Review needed
                                                     </span>
                                                 ) : est.status === 'Work Order' ? (
                                                     <span className="flex items-center gap-1 bg-amber-100 text-amber-700 px-2 py-1 rounded-full text-[10px] font-black uppercase tracking-tighter w-fit">
-                                                        <Clock className="w-3 h-3" /> In Progress
+                                                        <Clock className="w-3 h-3" /> In progress
                                                     </span>
                                                 ) : (
                                                     <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-tighter w-fit block ${
@@ -344,11 +262,11 @@ export const Dashboard: React.FC<DashboardProps> = ({
                                                             }}
                                                             className="px-3 py-1 bg-emerald-500 hover:bg-emerald-600 text-white rounded shadow-sm text-[10px] font-bold uppercase tracking-wider transition-colors"
                                                         >
-                                                            Mark Paid
+                                                            Invoice PDF
                                                         </button>
                                                     )}
                                                     <button 
-                                                        onClick={(e) => onDeleteEstimate(est.id, e)} 
+                                                        aria-label="Delete job" onClick={(e) => onDeleteEstimate(est.id, e)}
                                                         className="p-2 text-slate-300 hover:text-red-500 hover:bg-red-50 rounded transition-colors"
                                                     > 
                                                         <Trash className="w-4 h-4" /> 

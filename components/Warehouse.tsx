@@ -43,7 +43,7 @@ export const Warehouse: React.FC<WarehouseProps> = ({
     <div className="max-w-4xl mx-auto space-y-6 animate-in fade-in zoom-in duration-200 pb-20">
          <div className="flex flex-col md:flex-row md:justify-between md:items-end mb-4 gap-2">
              <div>
-                <h2 className="text-2xl font-black text-slate-900 uppercase tracking-tight">Warehouse Inventory</h2>
+                <h2 className="text-2xl font-black text-slate-900 uppercase tracking-tight">Warehouse inventory</h2>
                 <p className="text-slate-500 font-medium text-sm">Manage chemicals, supplies, and tracked equipment.</p>
              </div>
              
@@ -69,13 +69,13 @@ export const Warehouse: React.FC<WarehouseProps> = ({
                  {/* ... EXISTING FOAM SECTION ... */}
                  <div className="bg-white p-5 md:p-8 rounded-3xl border shadow-sm border-slate-200 md:col-span-2">
                      <h3 className="font-black text-slate-900 mb-6 flex items-center gap-2 uppercase text-sm tracking-widest">
-                        <Fuel className="w-5 h-5 text-brand"/> Chemical Sets (Foam)
+                        <Fuel className="w-5 h-5 text-brand"/> Chemical sets (foam)
                      </h3>
                      <div className="grid grid-cols-1 md:grid-cols-2 gap-8 md:gap-12">
                          {/* Open Cell Control */}
-                         <div className="bg-red-50 rounded-2xl p-4 md:bg-transparent md:p-0 border border-red-100 md:border-none">
+                         <div className="min-w-0">
                              <div className="flex justify-between mb-3 items-center"> 
-                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Open Cell Stock</label> 
+                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Open cell stock</label>
                                 <span className={`text-[10px] font-black px-3 py-1 rounded-full flex items-center gap-1 ${
                                     state.warehouse.openCellSets < 0 ? 'bg-red-600 text-white shadow-md' :
                                     state.warehouse.openCellSets < 5 ? 'bg-red-100 text-red-600' : 'bg-emerald-100 text-emerald-600'
@@ -85,21 +85,21 @@ export const Warehouse: React.FC<WarehouseProps> = ({
                                 </span> 
                              </div>
                              <div className="flex items-center gap-2">
-                                <button onClick={() => onStockChange('openCellSets', (state.warehouse.openCellSets || 0) - 0.25)} className="w-12 h-12 flex items-center justify-center bg-white md:bg-slate-50 border border-slate-200 rounded-xl hover:bg-slate-100 transition-colors font-bold text-slate-500 shadow-sm active:scale-95 touch-manipulation">-</button>
+                                <button aria-label="Remove a quarter set of open cell foam" onClick={() => onStockChange('openCellSets', (state.warehouse.openCellSets || 0) - 0.25)} className="w-12 h-12 shrink-0 flex items-center justify-center bg-white md:bg-slate-50 border border-slate-200 rounded-xl hover:bg-slate-100 transition-colors font-bold text-slate-500 shadow-sm active:scale-95 touch-manipulation">-</button>
                                 <input 
                                     type="number" 
                                     step="0.25"
-                                    value={Number(state.warehouse.openCellSets || 0).toFixed(2)} 
+                                    aria-label="open cell stock in sets" value={Number(state.warehouse.openCellSets || 0).toFixed(2)}
                                     onChange={(e) => onStockChange('openCellSets', parseFloat(e.target.value))} 
-                                    className={`flex-1 h-12 bg-white md:bg-slate-50 border border-slate-200 rounded-xl text-center font-black text-xl md:text-2xl outline-none focus:ring-2 focus:ring-brand ${state.warehouse.openCellSets < 0 ? 'text-red-600' : 'text-slate-800'}`} 
+                                    className={`min-w-0 flex-1 h-12 bg-white md:bg-slate-50 border border-slate-200 rounded-xl text-center font-black text-xl md:text-2xl outline-none focus:ring-2 focus:ring-brand ${state.warehouse.openCellSets < 0 ? 'text-red-600' : 'text-slate-800'}`}
                                 />
-                                <button onClick={() => onStockChange('openCellSets', (state.warehouse.openCellSets || 0) + 0.25)} className="w-12 h-12 flex items-center justify-center bg-white md:bg-slate-50 border border-slate-200 rounded-xl hover:bg-slate-100 transition-colors font-bold text-slate-500 shadow-sm active:scale-95 touch-manipulation">+</button>
+                                <button aria-label="Add a quarter set of open cell foam" onClick={() => onStockChange('openCellSets', (state.warehouse.openCellSets || 0) + 0.25)} className="w-12 h-12 shrink-0 flex items-center justify-center bg-white md:bg-slate-50 border border-slate-200 rounded-xl hover:bg-slate-100 transition-colors font-bold text-slate-500 shadow-sm active:scale-95 touch-manipulation">+</button>
                              </div>
                          </div>
                          {/* Closed Cell Control */}
-                         <div className="bg-red-50 rounded-2xl p-4 md:bg-transparent md:p-0 border border-red-100 md:border-none">
+                         <div className="min-w-0">
                              <div className="flex justify-between mb-3 items-center"> 
-                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Closed Cell Stock</label> 
+                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Closed cell stock</label>
                                 <span className={`text-[10px] font-black px-3 py-1 rounded-full flex items-center gap-1 ${
                                     state.warehouse.closedCellSets < 0 ? 'bg-red-600 text-white shadow-md' :
                                     state.warehouse.closedCellSets < 5 ? 'bg-red-100 text-red-600' : 'bg-emerald-100 text-emerald-600'
@@ -109,22 +109,22 @@ export const Warehouse: React.FC<WarehouseProps> = ({
                                 </span> 
                              </div>
                              <div className="flex items-center gap-2">
-                                <button onClick={() => onStockChange('closedCellSets', (state.warehouse.closedCellSets || 0) - 0.25)} className="w-12 h-12 flex items-center justify-center bg-white md:bg-slate-50 border border-slate-200 rounded-xl hover:bg-slate-100 transition-colors font-bold text-slate-500 shadow-sm active:scale-95 touch-manipulation">-</button>
+                                <button aria-label="Remove a quarter set of closed cell foam" onClick={() => onStockChange('closedCellSets', (state.warehouse.closedCellSets || 0) - 0.25)} className="w-12 h-12 shrink-0 flex items-center justify-center bg-white md:bg-slate-50 border border-slate-200 rounded-xl hover:bg-slate-100 transition-colors font-bold text-slate-500 shadow-sm active:scale-95 touch-manipulation">-</button>
                                 <input 
                                     type="number" 
                                     step="0.25"
-                                    value={Number(state.warehouse.closedCellSets || 0).toFixed(2)} 
+                                    aria-label="closed cell stock in sets" value={Number(state.warehouse.closedCellSets || 0).toFixed(2)}
                                     onChange={(e) => onStockChange('closedCellSets', parseFloat(e.target.value))} 
-                                    className={`flex-1 h-12 bg-white md:bg-slate-50 border border-slate-200 rounded-xl text-center font-black text-xl md:text-2xl outline-none focus:ring-2 focus:ring-brand ${state.warehouse.closedCellSets < 0 ? 'text-red-600' : 'text-slate-800'}`} 
+                                    className={`min-w-0 flex-1 h-12 bg-white md:bg-slate-50 border border-slate-200 rounded-xl text-center font-black text-xl md:text-2xl outline-none focus:ring-2 focus:ring-brand ${state.warehouse.closedCellSets < 0 ? 'text-red-600' : 'text-slate-800'}`}
                                 />
-                                <button onClick={() => onStockChange('closedCellSets', (state.warehouse.closedCellSets || 0) + 0.25)} className="w-12 h-12 flex items-center justify-center bg-white md:bg-slate-50 border border-slate-200 rounded-xl hover:bg-slate-100 transition-colors font-bold text-slate-500 shadow-sm active:scale-95 touch-manipulation">+</button>
+                                <button aria-label="Add a quarter set of closed cell foam" onClick={() => onStockChange('closedCellSets', (state.warehouse.closedCellSets || 0) + 0.25)} className="w-12 h-12 shrink-0 flex items-center justify-center bg-white md:bg-slate-50 border border-slate-200 rounded-xl hover:bg-slate-100 transition-colors font-bold text-slate-500 shadow-sm active:scale-95 touch-manipulation">+</button>
                              </div>
                          </div>
                      </div>
                      {onViewReport && (
                          <div className="mt-6 flex justify-center">
                              <button onClick={onViewReport} className="text-slate-500 hover:text-brand font-bold text-xs uppercase tracking-widest flex items-center gap-2 transition-colors">
-                                 <FileBarChart className="w-4 h-4" /> View Usage Ledger
+                                 <FileBarChart className="w-4 h-4" /> View usage ledger
                              </button>
                          </div>
                      )}
@@ -134,10 +134,10 @@ export const Warehouse: React.FC<WarehouseProps> = ({
                  <div ref={miscRef} className="bg-white p-5 md:p-8 rounded-3xl border shadow-sm border-slate-200 md:col-span-2">
                      <div className="flex justify-between items-center mb-6">
                         <h3 className="font-black text-slate-900 flex items-center gap-2 uppercase text-sm tracking-widest">
-                            <Box className="w-5 h-5 text-slate-600"/> General Inventory
+                            <Box className="w-5 h-5 text-slate-600"/> General inventory
                         </h3>
                         <button onClick={onAddItem} className="bg-red-50 hover:bg-red-100 text-brand px-4 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-colors">
-                            + Add Item
+                            + Add item
                         </button>
                      </div>
 
@@ -218,7 +218,7 @@ export const Warehouse: React.FC<WarehouseProps> = ({
                  <div className="flex flex-col md:flex-row justify-between md:items-center gap-4 mb-6">
                     <div>
                         <h3 className="font-black text-slate-900 flex items-center gap-2 uppercase text-sm tracking-widest">
-                            <Wrench className="w-5 h-5 text-slate-600"/> Tracked Equipment
+                            <Wrench className="w-5 h-5 text-slate-600"/> Tracked equipment
                         </h3>
                         <p className="text-slate-400 text-xs font-medium mt-1">Ladders, Scaffolding, Guns, etc.</p>
                     </div>

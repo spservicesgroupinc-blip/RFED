@@ -188,11 +188,11 @@ export const EstimateStage: React.FC<EstimateStageProps> = ({
           <div className="p-4 md:p-6 flex flex-col md:flex-row justify-between items-center gap-6">
               
               <div className="flex items-center gap-4 w-full md:w-auto">
-                  <button onClick={onCancel} className="p-3 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors">
+                  <button aria-label="Back to estimate" onClick={onCancel} className="p-3 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors">
                      <ArrowLeft className="w-5 h-5 text-slate-600" />
                   </button>
                   <div>
-                      <h1 className="text-xl font-black text-slate-900 uppercase tracking-tight">Finalize Estimate</h1>
+                      <h1 className="text-xl font-black text-slate-900 uppercase tracking-tight">Review estimate</h1>
                       <p className="text-slate-500 text-sm font-medium">Review and edit the customer-facing proposal.</p>
                   </div>
               </div>
@@ -205,15 +205,15 @@ export const EstimateStage: React.FC<EstimateStageProps> = ({
                       className="px-6 py-4 bg-white border-2 border-slate-100 hover:border-slate-300 text-slate-600 rounded-xl font-bold uppercase text-xs tracking-widest flex items-center justify-center gap-2 transition-all w-full md:w-auto"
                   >
                       {actionType === 'save' ? <Loader2 className="w-4 h-4 animate-spin"/> : <Save className="w-4 h-4" />}
-                      Save Estimate
+                      Save estimate
                   </button>
                   <button 
                       onClick={() => handleAction('print')}
                       disabled={isProcessing}
-                      className="px-8 py-4 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-black uppercase text-xs tracking-widest flex items-center justify-center gap-2 shadow-lg shadow-slate-200 transition-all w-full md:w-auto"
+                      className="primary w-full md:w-auto"
                   >
                       {actionType === 'print' ? <Loader2 className="w-5 h-5 animate-spin"/> : <Download className="w-5 h-5" />}
-                      Save & PDF
+                      Save and download PDF
                   </button>
               </div>
           </div>
@@ -227,10 +227,10 @@ export const EstimateStage: React.FC<EstimateStageProps> = ({
             <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
                 <div className="flex justify-between items-center mb-4">
                     <h2 className="text-sm font-black text-slate-900 uppercase tracking-widest flex items-center gap-2">
-                        <FileText className="w-4 h-4" /> Estimate Line Items
+                        <FileText className="w-4 h-4" /> Estimate line items
                     </h2>
                     <button onClick={addLine} className="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1">
-                        <Plus className="w-3 h-3"/> Add Item
+                        <Plus className="w-3 h-3"/> Add item
                     </button>
                 </div>
 

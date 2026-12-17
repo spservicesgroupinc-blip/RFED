@@ -1,3 +1,4 @@
+import { BrandLogo } from './Brand';
 
 import React, { useState, useEffect } from 'react';
 import { 
@@ -204,18 +205,6 @@ export const CrewDashboard: React.FC<CrewDashboardProps> = ({ state, session, on
          setIsCompleting(false);
       }
   };
-
-  const RFESmallLogo = () => (
-    <div className="flex items-center gap-2 select-none">
-        <div className="bg-brand text-white px-1.5 py-0.5 -skew-x-12 transform origin-bottom-left shadow-sm flex items-center justify-center">
-            <span className="skew-x-12 font-black text-lg tracking-tighter">RFE</span>
-        </div>
-        <div className="flex flex-col justify-center -space-y-0.5">
-            <span className="text-xl font-black italic tracking-tighter text-slate-900 leading-none">RFE</span>
-            <span className="text-[0.4rem] font-bold tracking-[0.2em] text-brand-yellow bg-black px-1 py-0.5 leading-none">FOAM EQUIPMENT</span>
-        </div>
-    </div>
-  );
 
   // --- JOB DETAIL VIEW ---
   if (selectedJob) {
@@ -541,35 +530,16 @@ export const CrewDashboard: React.FC<CrewDashboardProps> = ({ state, session, on
   return (
     <div className="min-h-screen bg-slate-50 font-sans text-slate-900 pb-20">
         
-        {/* Floating Install Icon for Crew */}
-        {installPrompt && (
-          <div className="fixed bottom-6 right-6 z-[100] animate-in slide-in-from-bottom-10 fade-in duration-500">
-             <button 
-                onClick={onInstall}
-                className="group flex items-center gap-3 bg-slate-900 text-white pl-4 pr-6 py-4 rounded-full shadow-2xl border-2 border-slate-700 hover:bg-brand hover:border-brand transition-all hover:scale-105 active:scale-95"
-                title="Install Desktop App"
-             >
-                <div className="bg-white/10 p-1.5 rounded-full group-hover:bg-white/20 transition-colors">
-                    <Download className="w-5 h-5 animate-pulse" />
-                </div>
-                <div className="flex flex-col items-start">
-                    <span className="text-[9px] font-black uppercase tracking-widest text-slate-400 group-hover:text-white/80 transition-colors leading-none mb-0.5">Desktop App</span>
-                    <span className="font-bold text-sm leading-none">Install Now</span>
-                </div>
-             </button>
-          </div>
-        )}
-
         {/* Header */}
-        <header className="bg-slate-900 text-white p-6 pb-12 rounded-b-[2.5rem] shadow-2xl relative overflow-hidden">
-            <div className="relative z-10 flex justify-between items-start mb-6">
-                <RFESmallLogo />
+        <header className="crew-header bg-brand-black text-white p-4 sm:p-6 pb-12 sm:pb-12 relative overflow-hidden">
+            <div className="relative z-10 flex justify-between flex-wrap gap-3 items-center mb-6">
+                <BrandLogo />
                 <div className="flex gap-2">
                     <div className="text-right">
                         <div className="text-[10px] font-black uppercase tracking-widest text-slate-400">Status</div>
                         <div className="text-xs font-bold text-emerald-400 flex items-center justify-end gap-1">
                             {syncStatus === 'syncing' ? <RefreshCw className="w-3 h-3 animate-spin"/> : <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></div>}
-                            {syncStatus === 'syncing' ? 'Syncing...' : 'Live'}
+                            {syncStatus === 'syncing' ? 'Syncing…' : syncStatus === 'error' ? 'Offline' : syncStatus === 'success' ? 'Synced' : syncStatus === 'pending' ? 'Pending' : 'Ready'}
                         </div>
                     </div>
                     {installPrompt && (
@@ -577,25 +547,23 @@ export const CrewDashboard: React.FC<CrewDashboardProps> = ({ state, session, on
                             <Download className="w-5 h-5" />
                         </button>
                     )}
-                    <button onClick={onLogout} className="p-2 bg-slate-800 rounded-xl text-slate-400 hover:text-white hover:bg-slate-700 transition-colors">
+                    <button aria-label="Sign out" onClick={onLogout} className="p-2 bg-slate-800 rounded-xl text-slate-400 hover:text-white hover:bg-slate-700 transition-colors">
                         <LogOut className="w-5 h-5" />
                     </button>
                 </div>
             </div>
-            <div className="relative z-10 flex justify-between items-end">
+            <div className="relative z-10 flex justify-between items-center flex-wrap gap-3">
                 <div>
-                    <h1 className="text-2xl font-black mb-1">Crew Dashboard</h1>
-                    <p className="text-slate-400 text-sm font-medium">Select a Work Order to begin.</p>
+                    <h1 className="text-2xl font-black mb-1">Crew dashboard</h1>
+                    <p className="text-slate-400 text-sm font-medium">Select a work order to begin.</p>
                 </div>
                 <button 
                     onClick={() => setShowHistory(!showHistory)}
                     className={`text-xs font-bold uppercase tracking-widest px-3 py-1.5 rounded-lg border transition-colors flex items-center gap-2 ${showHistory ? 'bg-white text-slate-900 border-white' : 'bg-transparent text-slate-400 border-slate-700 hover:border-slate-500'}`}
                 >
-                    <History className="w-4 h-4" /> {showHistory ? 'Hide History' : 'History'}
+                    <History className="w-4 h-4" /> {showHistory ? 'Hide history' : 'History'}
                 </button>
             </div>
-            {/* Background Pattern */}
-            <div className="absolute top-0 right-0 w-64 h-64 bg-brand rounded-full filter blur-[80px] opacity-20 transform translate-x-1/3 -translate-y-1/3"></div>
         </header>
 
         {/* List */}
@@ -605,11 +573,11 @@ export const CrewDashboard: React.FC<CrewDashboardProps> = ({ state, session, on
                     <div className="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-4 text-slate-400">
                         <CheckCircle2 className="w-8 h-8" />
                     </div>
-                    <h3 className="text-lg font-black text-slate-900 mb-2">{showHistory ? 'No Completed Jobs' : 'All Caught Up!'}</h3>
+                    <h3 className="text-lg font-black text-slate-900 mb-2">{showHistory ? 'No completed jobs' : 'All caught up!'}</h3>
                     <p className="text-slate-500 text-sm">{showHistory ? 'Completed work orders will appear here.' : 'No pending work orders assigned.'}</p>
                     {!showHistory && (
                         <button onClick={() => onSync()} className="mt-6 text-brand font-bold text-xs uppercase tracking-widest flex items-center justify-center gap-2 hover:underline">
-                            <RefreshCw className="w-4 h-4" /> Refresh List
+                            <RefreshCw className="w-4 h-4" /> Refresh list
                         </button>
                     )}
                 </div>
