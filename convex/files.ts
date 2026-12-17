@@ -35,13 +35,11 @@ function decodeBase64DataUrl(
 
 export const uploadImage = action({
   args: {
-    token: v.string(),
     base64Data: v.string(),
     fileName: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await ctx.runQuery(internal.authInternal.verifySessionInternal, {
-      token: args.token,
+    await ctx.runQuery(internal.authInternal.verifyMemberInternal, {
       requiredRole: "admin",
     });
 
@@ -73,15 +71,14 @@ export const uploadImage = action({
 
 export const savePdf = action({
   args: {
-    token: v.string(),
     base64Data: v.string(),
     fileName: v.string(),
     estimateId: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const session = await ctx.runQuery(
-      internal.authInternal.verifySessionInternal,
-      { token: args.token, requiredRole: "admin" }
+    const member = await ctx.runQuery(
+      internal.authInternal.verifyMemberInternal,
+      { requiredRole: "admin" }
     );
 
     const { buffer } = decodeBase64DataUrl(
@@ -104,7 +101,7 @@ export const savePdf = action({
 
     if (args.estimateId) {
       await ctx.runMutation(internal.authInternal.attachPdfToEstimate, {
-        companyId: session.companyId,
+        companyId: member.companyId,
         estimateClientId: args.estimateId,
         pdfUrl: url,
       });

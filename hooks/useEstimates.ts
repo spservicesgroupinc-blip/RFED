@@ -176,7 +176,11 @@ export const useEstimates = () => {
     }
   };
 
-  const confirmWorkOrder = async (results: CalculationResults, workOrderLines?: InvoiceLineItem[]) => {
+  const confirmWorkOrder = async (
+    results: CalculationResults,
+    workOrderLines?: InvoiceLineItem[],
+    assignedMemberIds?: string[]
+  ) => {
     // 1. Deduct Inventory (Allow negatives - No checks/warnings/blocks)
     const requiredOpen = Number(results.openCellSets) || 0;
     const requiredClosed = Number(results.closedCellSets) || 0;
@@ -199,8 +203,12 @@ export const useEstimates = () => {
     dispatch({ type: 'UPDATE_DATA', payload: { warehouse: newWarehouse } });
     
     // Pass false to suppress redirect to estimate_detail, so we can go to dashboard after generation
-    // This updates the context with the new Work Order record
-    const record = await saveEstimate(results, 'Work Order', { workOrderLines }, false);
+    const record = await saveEstimate(
+      results,
+      'Work Order',
+      { workOrderLines, assignedMemberIds },
+      false
+    );
     
     if (record) {
         // 3. OPTIMISTIC UPDATE: Navigate Immediately
@@ -211,8 +219,6 @@ export const useEstimates = () => {
         generateWorkOrderPDF(appData, record!);
 
         // 5. Background Sync & Sheet Creation
-        // We do NOT await this here, allowing the UI to remain responsive.
-        // We launch a fire-and-forget logic that updates state later.
         handleBackgroundWorkOrderGeneration(record, newWarehouse);
     }
   };
@@ -223,8 +229,12 @@ export const useEstimates = () => {
       dispatch({ type: 'SET_SYNC_STATUS', payload: 'syncing' });
       
       try {
-          // Create Standalone Sheet for Crew Log (Slow API Call)
-          const woUrl = await createWorkOrderSheet(record, session.folderId, session.spreadsheetId);
+          const woUrl = await createWorkOrderSheet(
+            record,
+            session.folderId,
+            session.spreadsheetId,
+            record.assignedMemberIds
+          );
           
           let finalRecord = record;
           if (woUrl) {
@@ -255,7 +265,12 @@ export const useEstimates = () => {
               savedEstimates: freshEstimates
           };
 
-          await syncUp(updatedState, session.spreadsheetId);
+          if (ui.isInitialized) {
+            await syncUp(updatedState, session.spreadsheetId, {
+              hydratedFromServer: true,
+              allowEmptyCollectionDeletes: false,
+            });
+          }
           
           dispatch({ type: 'SET_SYNC_STATUS', payload: 'idle' });
           dispatch({ type: 'SET_NOTIFICATION', payload: { type: 'success', message: 'Work Order & Sheet Synced Successfully' } });
@@ -285,10 +300,13 @@ export const useEstimates = () => {
       dispatch({ type: 'SET_NOTIFICATION', payload: { type: 'success', message: 'Order Saved & Stock Updated' } });
       dispatch({ type: 'SET_VIEW', payload: 'warehouse' });
       
-      if (session?.spreadsheetId) {
+      if (session?.spreadsheetId && ui.isInitialized) {
           dispatch({ type: 'SET_SYNC_STATUS', payload: 'syncing' });
           const updatedState = { ...appData, warehouse: newWarehouse, purchaseOrders: updatedPOs };
-          await syncUp(updatedState, session.spreadsheetId);
+          await syncUp(updatedState, session.spreadsheetId, {
+            hydratedFromServer: true,
+            allowEmptyCollectionDeletes: false,
+          });
           dispatch({ type: 'SET_SYNC_STATUS', payload: 'idle' });
       }
   };

@@ -1,96 +1,57 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
-  User,
-  Lock,
   Building2,
   ArrowRight,
   Loader2,
   AlertCircle,
-  KeyRound,
   Download,
-  Mail,
+  MailCheck,
   ShieldCheck,
+  HardHat,
+  LogOut,
+  RefreshCw,
+  UserCheck,
+  Ban,
 } from 'lucide-react';
 import { ShopHeader } from './Brand';
 import type { EntryMode } from './LandingPage';
-import { UserSession } from '../types';
+import type { WorkspaceContextResult } from '../types';
 import {
-  loginUser,
-  signupUser,
-  loginCrew,
-  getWorkosConfig,
-  exchangeWorkosCode,
+  acceptInvitation,
+  createCompanyWorkspace,
+  getWorkosAuthUrl,
+  logoutUser,
+  restoreServerSession,
 } from '../services/api';
 
 interface LoginPageProps {
   initialMode: EntryMode;
   onBack: () => void;
-  onLoginSuccess: (session: UserSession) => void;
+  onAuthReady: () => Promise<void>;
+  workspaceContext: WorkspaceContextResult | null;
+  pendingInviteToken?: string | null;
   installPrompt: any;
   onInstall: () => void;
-}
-
-interface PkceBundle {
-  state: string;
-  codeVerifier: string;
-  codeChallenge: string;
-}
-
-function base64UrlEncode(bytes: Uint8Array): string {
-  let binary = '';
-  for (let i = 0; i < bytes.length; i++) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-async function createPkceBundle(): Promise<PkceBundle> {
-  const stateBytes = new Uint8Array(24);
-  const verifierBytes = new Uint8Array(32);
-  crypto.getRandomValues(stateBytes);
-  crypto.getRandomValues(verifierBytes);
-
-  const state = base64UrlEncode(stateBytes);
-  const codeVerifier = base64UrlEncode(verifierBytes);
-  const digest = await crypto.subtle.digest(
-    'SHA-256',
-    new TextEncoder().encode(codeVerifier)
-  );
-  const codeChallenge = base64UrlEncode(new Uint8Array(digest));
-
-  return { state, codeVerifier, codeChallenge };
 }
 
 const LoginPage: React.FC<LoginPageProps> = ({
   initialMode,
   onBack,
-  onLoginSuccess,
+  onAuthReady,
+  workspaceContext,
+  pendingInviteToken,
   installPrompt,
   onInstall,
 }) => {
-  const [activeTab, setActiveTab] = useState<'admin' | 'crew'>(initialMode === 'crew' ? 'crew' : 'admin');
-  const [isSignup, setIsSignup] = useState(initialMode === 'signup');
-  const [isLoading, setIsLoading] = useState(false);
-  const [isWorkosLoading, setIsWorkosLoading] = useState(false);
+  const [isStartingAuth, setIsStartingAuth] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isRefreshingStatus, setIsRefreshingStatus] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const [workosConfig, setWorkosConfig] = useState<{
-    enabled: boolean;
-    clientId: string | null;
-  }>({ enabled: false, clientId: null });
-
-  const [formData, setFormData] = useState({
-    email: '',
-    username: '',
-    password: '',
-    companyName: '',
-    crewPin: '',
-  });
+  const [companyName, setCompanyName] = useState('');
 
   const popupRef = useRef<Window | null>(null);
   const pollTimerRef = useRef<number | null>(null);
-  const pendingPkceRef = useRef<PkceBundle | null>(null);
-  const preparedPkceRef = useRef<PkceBundle | null>(null);
+  const handledPopupSuccessRef = useRef<boolean>(false);
 
   const stopPolling = useCallback(() => {
     if (pollTimerRef.current !== null) {
@@ -99,72 +60,56 @@ const LoginPage: React.FC<LoginPageProps> = ({
     }
   }, []);
 
-  const refreshPreparedPkce = useCallback(async () => {
-    try {
-      preparedPkceRef.current = await createPkceBundle();
-    } catch {
-      preparedPkceRef.current = null;
-    }
-  }, []);
-
   useEffect(() => {
-    let mounted = true;
-    getWorkosConfig().then((cfg) => {
-      if (mounted) setWorkosConfig(cfg);
-    });
-    refreshPreparedPkce();
     return () => {
-      mounted = false;
       stopPolling();
     };
-  }, [refreshPreparedPkce, stopPolling]);
+  }, [stopPolling]);
+
+  const finishAuthHandshake = useCallback(async () => {
+    if (handledPopupSuccessRef.current) return;
+    handledPopupSuccessRef.current = true;
+    stopPolling();
+    popupRef.current = null;
+    setError(null);
+
+    try {
+      const state = await restoreServerSession(true);
+      if (!state.authenticated) {
+        setIsStartingAuth(false);
+        setError('Sign-in completed, but session cookies were blocked. Please allow cookies and try again.');
+        return;
+      }
+      await onAuthReady();
+    } catch (err: any) {
+      setError(err?.message || 'Unable to finish sign-in. Please try again.');
+    } finally {
+      setIsStartingAuth(false);
+    }
+  }, [onAuthReady, stopPolling]);
 
   useEffect(() => {
-    const handleMessage = async (event: MessageEvent) => {
-      // Strict exact same-origin and active popup verification
+    const handleMessage = (event: MessageEvent) => {
       if (event.origin !== window.location.origin) return;
       if (!popupRef.current || event.source !== popupRef.current) return;
 
       const data = event.data;
       if (!data || typeof data !== 'object') return;
 
-      if (data.type === 'WORKOS_AUTH_ERROR') {
+      if (data.type === 'OAUTH_AUTH_ERROR') {
         stopPolling();
         popupRef.current = null;
-        pendingPkceRef.current = null;
-        setIsWorkosLoading(false);
-        setError(data.error || 'WorkOS sign-in was cancelled or failed.');
-        refreshPreparedPkce();
+        setIsStartingAuth(false);
+        setError(
+          typeof data.error === 'string' && data.error
+            ? data.error
+            : 'Sign-in was cancelled or failed. Please try again.'
+        );
         return;
       }
 
-      if (data.type === 'WORKOS_AUTH_CODE') {
-        stopPolling();
-        popupRef.current = null;
-        const expected = pendingPkceRef.current;
-        pendingPkceRef.current = null;
-
-        if (!expected || !data.state || data.state !== expected.state) {
-          setIsWorkosLoading(false);
-          setError('Security verification failed (state mismatch). Please try again.');
-          refreshPreparedPkce();
-          return;
-        }
-
-        try {
-          const session = await exchangeWorkosCode(
-            String(data.code || ''),
-            expected.codeVerifier,
-            formData.companyName.trim() || undefined
-          );
-          setIsWorkosLoading(false);
-          setError(null);
-          onLoginSuccess(session);
-        } catch (err: any) {
-          setIsWorkosLoading(false);
-          setError(err?.message || 'WorkOS authentication failed.');
-          refreshPreparedPkce();
-        }
+      if (data.type === 'OAUTH_AUTH_SUCCESS') {
+        void finishAuthHandshake();
       }
     };
 
@@ -172,381 +117,509 @@ const LoginPage: React.FC<LoginPageProps> = ({
     return () => {
       window.removeEventListener('message', handleMessage);
     };
-  }, [formData.companyName, onLoginSuccess, refreshPreparedPkce, stopPolling]);
+  }, [finishAuthHandshake, stopPolling]);
 
-  const handleWorkosPopup = () => {
-    if (!workosConfig.enabled || !workosConfig.clientId) {
-      setError('WorkOS SSO is still initializing. Please try again in a moment.');
-      return;
-    }
-
-    const pkce = preparedPkceRef.current;
-    if (!pkce) {
-      setError('Preparing secure sign-in session. Please click again.');
-      refreshPreparedPkce();
-      return;
-    }
-
+  const handleStartWorkosSignIn = async (screenHint: 'sign-in' | 'sign-up') => {
     setError(null);
-    setIsWorkosLoading(true);
-
-    // Consume prepared PKCE bundle immediately and prepare a fresh one for next click
-    pendingPkceRef.current = pkce;
-    preparedPkceRef.current = null;
-    refreshPreparedPkce();
-
-    const redirectUri = `${window.location.origin}/auth-callback.html`;
-    const params = new URLSearchParams({
-      client_id: workosConfig.clientId,
-      redirect_uri: redirectUri,
-      response_type: 'code',
-      provider: 'authkit',
-      state: pkce.state,
-      code_challenge: pkce.codeChallenge,
-      code_challenge_method: 'S256',
-      screen_hint: isSignup ? 'sign-up' : 'sign-in',
-    });
-
-    const authorizeUrl = `https://api.workos.com/user_management/authorize?${params.toString()}`;
-    const popup = window.open(
-      authorizeUrl,
-      'workos_auth_popup',
-      'width=520,height=680,scrollbars=yes,resizable=yes'
-    );
-
-    if (!popup) {
-      pendingPkceRef.current = null;
-      setIsWorkosLoading(false);
-      setError('Popups are blocked by your browser. Please allow popups or sign in with email below.');
-      return;
-    }
-
-    popupRef.current = popup;
-    stopPolling();
-    pollTimerRef.current = window.setInterval(() => {
-      if (!popup.closed) return;
-      stopPolling();
-      popupRef.current = null;
-      if (pendingPkceRef.current) {
-        pendingPkceRef.current = null;
-        setIsWorkosLoading(false);
-      }
-    }, 500);
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setIsLoading(true);
+    setIsStartingAuth(true);
+    handledPopupSuccessRef.current = false;
 
     try {
-      if (activeTab === 'crew') {
-        const session = await loginCrew(formData.username, formData.crewPin);
-        if (session) {
-          onLoginSuccess(session);
-        } else {
-          setError('Invalid Company ID or Crew PIN.');
-        }
-      } else if (!isSignup) {
-        const session = await loginUser(formData.email, formData.password);
-        if (session) {
-          onLoginSuccess(session);
-        } else {
-          setError('Invalid email or password.');
-        }
-      } else {
-        if (!formData.companyName.trim()) {
-          setError('Company Name is required.');
-          setIsLoading(false);
-          return;
-        }
-        const session = await signupUser(
-          formData.email,
-          formData.password,
-          formData.companyName,
-          formData.username.trim() || undefined
+      const { url } = await getWorkosAuthUrl(screenHint);
+      const popup = window.open(
+        url,
+        'rfe_workos_auth',
+        'width=520,height=680,scrollbars=yes,resizable=yes'
+      );
+
+      if (!popup) {
+        setIsStartingAuth(false);
+        setError(
+          'Popups are blocked by your browser. Please allow popups for this site and click Continue with WorkOS again.'
         );
-        if (session) {
-          onLoginSuccess(session);
-        } else {
-          setError('Could not create account.');
-        }
+        return;
       }
+
+      popupRef.current = popup;
+      stopPolling();
+
+      // Poll popup closure so COOP-severed openers still complete cleanly
+      pollTimerRef.current = window.setInterval(async () => {
+        if (!popup.closed) return;
+        stopPolling();
+        popupRef.current = null;
+        if (handledPopupSuccessRef.current) return;
+
+        const restored = await restoreServerSession(false);
+        if (restored.authenticated) {
+          await finishAuthHandshake();
+        } else {
+          setIsStartingAuth(false);
+        }
+      }, 500);
     } catch (err: any) {
-      setError(err?.message || 'An unexpected error occurred.');
-    } finally {
-      setIsLoading(false);
+      setIsStartingAuth(false);
+      setError(err?.message || 'Unable to start WorkOS sign-in.');
     }
   };
 
-  const busy = isLoading || isWorkosLoading;
+  const handleSignOut = async () => {
+    setError(null);
+    setIsSubmitting(true);
+    try {
+      await logoutUser();
+      await onAuthReady();
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
-  return (
-    <>
-      <ShopHeader onBack={onBack} />
-      <main className="auth-wrap">
-        <div className="auth-panel">
-        <h1 className="app-kicker">RFE Foam Pro</h1>
-        {/* Tab Switcher */}
-        <div className="flex border-b border-slate-200">
+  const handleRefreshVerification = async () => {
+    setError(null);
+    setIsRefreshingStatus(true);
+    try {
+      await restoreServerSession(true);
+      await onAuthReady();
+    } catch (err: any) {
+      setError(err?.message || 'Could not refresh verification status.');
+    } finally {
+      setIsRefreshingStatus(false);
+    }
+  };
+
+  const handleCreateWorkspace = async (e: React.FormEvent, claimCompanyId?: string) => {
+    e.preventDefault();
+    setError(null);
+    if (!claimCompanyId && companyName.trim().length < 2) {
+      setError('Please enter a company name (at least 2 characters).');
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const resolvedName =
+        companyName.trim() ||
+        (workspaceContext?.status === 'needs_onboarding'
+          ? workspaceContext.claimableCompany?.companyName || ''
+          : '');
+      await createCompanyWorkspace(resolvedName, claimCompanyId);
+      await onAuthReady();
+    } catch (err: any) {
+      setError(err?.message || 'Could not set up your workspace.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleAcceptInvite = async (inviteId?: string, inviteToken?: string) => {
+    setError(null);
+    setIsSubmitting(true);
+    try {
+      await acceptInvitation({ inviteId, inviteToken });
+      await onAuthReady();
+    } catch (err: any) {
+      setError(err?.message || 'Could not accept this invitation.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const busy = isStartingAuth || isSubmitting || isRefreshingStatus;
+
+  // --- POST-WORKOS ONBOARDING / INVITE / VERIFICATION / REVOKED VIEWS ---
+  const renderAuthenticatedGate = (ctx: WorkspaceContextResult) => {
+    if (ctx.status === 'revoked') {
+      return (
+        <div className="pt-6 space-y-5">
+          <div className="flex items-start gap-3 p-4 rounded-2xl bg-red-50 border border-red-200 text-red-800">
+            <Ban className="w-5 h-5 shrink-0 mt-0.5" />
+            <div className="text-sm leading-relaxed">
+              <p className="font-bold mb-1">Workspace access revoked</p>
+              <p>
+                Your administrator has revoked access for <strong>{ctx.identity.email}</strong>.
+                Contact your company administrator if you need access restored.
+              </p>
+            </div>
+          </div>
+
           <button
             type="button"
-            aria-pressed={activeTab === 'admin'}
-            onClick={() => {
-              setActiveTab('admin');
-              setError(null);
-            }}
-            className={`flex-1 min-h-[48px] py-3.5 text-sm font-bold uppercase tracking-wider transition-colors ${
-              activeTab === 'admin'
-                ? 'text-[#A81A20] border-b-2 border-brand'
-                : 'text-slate-500 hover:text-slate-700'
-            }`}
+            onClick={handleSignOut}
+            disabled={busy}
+            className="secondary w-full min-h-[48px]"
           >
-            Admin
-          </button>
-          <button
-            type="button"
-            aria-pressed={activeTab === 'crew'}
-            onClick={() => {
-              setActiveTab('crew');
-              setError(null);
-              setIsSignup(false);
-            }}
-            className={`flex-1 min-h-[48px] py-3.5 text-sm font-bold uppercase tracking-wider transition-colors ${
-              activeTab === 'crew'
-                ? 'text-[#A81A20] border-b-2 border-brand'
-                : 'text-slate-500 hover:text-slate-700'
-            }`}
-          >
-            Crew
+            <LogOut className="w-4 h-4" /> Sign out
           </button>
         </div>
+      );
+    }
 
-        {/* Form Container */}
-        <div className="pt-6">
-          <h2 className="text-2xl font-bold text-slate-900 mb-5 tracking-tight">
-            {activeTab === 'crew'
-              ? 'Crew sign in'
-              : isSignup
-                ? 'Create a company account'
-                : 'Admin sign in'}
-          </h2>
+    if (!ctx.identity.emailVerified) {
+      return (
+        <div className="pt-6 space-y-5">
+          <div className="flex items-start gap-3 p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900">
+            <MailCheck className="w-5 h-5 shrink-0 mt-0.5 text-amber-700" />
+            <div className="text-sm leading-relaxed">
+              <p className="font-bold mb-1">Verify your email to continue</p>
+              <p>
+                We sent a verification link to <strong>{ctx.identity.email}</strong> via WorkOS.
+                Confirm your address before creating or joining a company workspace.
+              </p>
+            </div>
+          </div>
 
           {error && (
             <div
               role="alert"
-              className="mb-5 p-3.5 bg-red-50 text-red-700 text-sm rounded-xl flex items-start gap-2.5 border border-red-200"
+              className="p-3.5 bg-red-50 text-red-700 text-sm rounded-xl flex items-start gap-2.5 border border-red-200"
             >
               <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
               <span>{error}</span>
             </div>
           )}
 
-          {/* WorkOS AuthKit Primary SSO Button (Admin Tab) */}
-          {activeTab === 'admin' && workosConfig.enabled && (
-            <div className="mb-5">
-              <button
-                type="button"
-                onClick={handleWorkosPopup}
-                disabled={busy}
-                className="w-full min-h-[48px] bg-slate-900 hover:bg-slate-800 active:scale-[0.98] disabled:opacity-60 text-white font-bold py-3 px-4 rounded-xl transition-all flex items-center justify-center gap-2.5 shadow-sm"
-              >
-                {isWorkosLoading ? (
-                  <>
-                    <Loader2 className="w-5 h-5 animate-spin" />
-                    Connecting to WorkOS...
-                  </>
-                ) : (
-                  <>
-                    <ShieldCheck className="w-5 h-5 text-brand-yellow" />
-                    {isSignup ? 'Sign up with WorkOS' : 'Continue with WorkOS'}
-                  </>
-                )}
-              </button>
+          <button
+            type="button"
+            onClick={handleRefreshVerification}
+            disabled={busy}
+            className="primary w-full min-h-[48px]"
+          >
+            {isRefreshingStatus ? (
+              <>
+                <Loader2 className="w-5 h-5 animate-spin" /> Checking verification…
+              </>
+            ) : (
+              <>
+                <RefreshCw className="w-4 h-4" /> I&apos;ve verified my email
+              </>
+            )}
+          </button>
 
-              <div className="relative my-5 flex items-center justify-center">
-                <div className="border-t border-slate-200 w-full" />
-                <span className="bg-white px-3 text-xs font-semibold uppercase tracking-wider text-slate-400 shrink-0">
-                  or work email
-                </span>
-                <div className="border-t border-slate-200 w-full" />
-              </div>
+          <button
+            type="button"
+            onClick={handleSignOut}
+            disabled={busy}
+            className="secondary w-full min-h-[48px]"
+          >
+            <LogOut className="w-4 h-4" /> Sign in with a different account
+          </button>
+        </div>
+      );
+    }
+
+    if (ctx.status === 'invited') {
+      return (
+        <div className="pt-6 space-y-5">
+          <div>
+            <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
+              You&apos;re invited
+            </h2>
+            <p className="text-sm text-slate-600 mt-1">
+              Signed in as <strong>{ctx.identity.email}</strong>
+            </p>
+          </div>
+
+          {error && (
+            <div
+              role="alert"
+              className="p-3.5 bg-red-50 text-red-700 text-sm rounded-xl flex items-start gap-2.5 border border-red-200"
+            >
+              <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
+              <span>{error}</span>
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {activeTab === 'admin' && isSignup && (
-              <>
-                <div>
-                  <label htmlFor="company-name" className="block text-sm font-semibold mb-1.5">
-                    Company name
-                  </label>
-                  <div className="relative">
-                    <Building2 className="absolute left-3.5 top-4 w-5 h-5 text-slate-400 pointer-events-none" />
-                    <input id="company-name" type="text"
-                      required
-                      autoComplete="organization"
-                      className="w-full pl-11 pr-4"
-                      placeholder="Acme Insulation LLC"
-                      value={formData.companyName}
-                      onChange={(e) =>
-                        setFormData({ ...formData, companyName: e.target.value })
-                      }
-                    />
+          <div className="space-y-3">
+            {ctx.pendingInvites.map((invite) => (
+              <div
+                key={invite.inviteId}
+                className="p-4 rounded-2xl border border-slate-200 bg-slate-50 space-y-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="font-bold text-slate-900">{invite.companyName}</div>
+                    <div className="text-xs text-slate-500">
+                      Role: <span className="uppercase font-semibold">{invite.role}</span> ·{' '}
+                      {invite.displayName}
+                    </div>
                   </div>
+                  <UserCheck className="w-5 h-5 text-emerald-600 shrink-0" />
                 </div>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => handleAcceptInvite(invite.inviteId)}
+                  className="primary w-full min-h-[44px]"
+                >
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" /> Joining workspace…
+                    </>
+                  ) : (
+                    <>
+                      Accept &amp; join workspace <ArrowRight className="w-4 h-4" />
+                    </>
+                  )}
+                </button>
+              </div>
+            ))}
+          </div>
 
-                <div>
-                  <label htmlFor="company-id" className="block text-sm font-semibold mb-1.5">
-                    Company ID (optional for crew sign in)
-                  </label>
-                  <div className="relative">
-                    <User className="absolute left-3.5 top-4 w-5 h-5 text-slate-400 pointer-events-none" />
-                    <input id="company-id" type="text"
-                      autoComplete="username"
-                      className="w-full pl-11 pr-4"
-                      placeholder="acme-foam"
-                      value={formData.username}
-                      onChange={(e) =>
-                        setFormData({ ...formData, username: e.target.value })
-                      }
-                    />
-                  </div>
-                </div>
-              </>
-            )}
+          <button
+            type="button"
+            onClick={handleSignOut}
+            disabled={busy}
+            className="secondary w-full min-h-[44px]"
+          >
+            <LogOut className="w-4 h-4" /> Switch account
+          </button>
+        </div>
+      );
+    }
 
-            {activeTab === 'admin' ? (
-              <div>
-                <label htmlFor="email" className="block text-sm font-semibold mb-1.5">
-                  {isSignup ? 'Work email' : 'Work email or Company ID'}
-                </label>
-                <div className="relative">
-                  <Mail className="absolute left-3.5 top-4 w-5 h-5 text-slate-400 pointer-events-none" />
-                  <input id="email" type={isSignup ? 'email' : 'text'}
-                    inputMode="email"
-                    autoComplete="email"
-                    required
-                    className="w-full pl-11 pr-4"
-                    placeholder="you@company.com"
-                    value={formData.email}
-                    onChange={(e) =>
-                      setFormData({ ...formData, email: e.target.value })
-                    }
-                  />
-                </div>
-              </div>
-            ) : (
-              <div>
-                <label htmlFor="crew-company" className="block text-sm font-semibold mb-1.5">
-                  Company ID or email
-                </label>
-                <div className="relative">
-                  <User className="absolute left-3.5 top-4 w-5 h-5 text-slate-400 pointer-events-none" />
-                  <input id="crew-company" type="text"
-                    autoComplete="username"
-                    required
-                    className="w-full pl-11 pr-4"
-                    placeholder="company123"
-                    value={formData.username}
-                    onChange={(e) =>
-                      setFormData({ ...formData, username: e.target.value })
-                    }
-                  />
-                </div>
-              </div>
-            )}
+    if (ctx.status === 'needs_onboarding') {
+      return (
+        <div className="pt-6 space-y-5">
+          <div>
+            <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
+              Set up your workspace
+            </h2>
+            <p className="text-sm text-slate-600 mt-1">
+              Verified account: <strong>{ctx.identity.email}</strong>
+            </p>
+          </div>
 
-            {activeTab === 'admin' ? (
-              <div>
-                <label htmlFor="password" className="block text-sm font-semibold mb-1.5">
-                  Password
-                </label>
-                <div className="relative">
-                  <Lock className="absolute left-3.5 top-4 w-5 h-5 text-slate-400 pointer-events-none" />
-                  <input id="password" type="password"
-                    required
-                    minLength={isSignup ? 8 : 4}
-                    autoComplete={isSignup ? 'new-password' : 'current-password'}
-                    className="w-full pl-11 pr-4"
-                    placeholder={isSignup ? 'Min. 8 characters' : '••••••••'}
-                    value={formData.password}
-                    onChange={(e) =>
-                      setFormData({ ...formData, password: e.target.value })
-                    }
-                  />
-                </div>
+          {error && (
+            <div
+              role="alert"
+              className="p-3.5 bg-red-50 text-red-700 text-sm rounded-xl flex items-start gap-2.5 border border-red-200"
+            >
+              <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          {pendingInviteToken && (
+            <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50 space-y-3">
+              <div className="text-sm text-slate-700 font-medium">
+                You opened a team invitation link. Click below to accept it with{' '}
+                <strong>{ctx.identity.email}</strong>.
               </div>
-            ) : (
-              <div>
-                <label htmlFor="crew-pin" className="block text-sm font-semibold mb-1.5">
-                  Crew PIN
-                </label>
-                <div className="relative">
-                  <KeyRound className="absolute left-3.5 top-4 w-5 h-5 text-slate-400 pointer-events-none" />
-                  <input id="crew-pin" type="password"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    required
-                    className="w-full pl-11 pr-4"
-                    placeholder="Enter PIN"
-                    value={formData.crewPin}
-                    onChange={(e) =>
-                      setFormData({ ...formData, crewPin: e.target.value })
-                    }
-                  />
-                </div>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => handleAcceptInvite(undefined, pendingInviteToken)}
+                className="primary w-full min-h-[44px]"
+              >
+                {isSubmitting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" /> Accepting invitation…
+                  </>
+                ) : (
+                  <>
+                    Accept invitation link <ArrowRight className="w-4 h-4" />
+                  </>
+                )}
+              </button>
+            </div>
+          )}
+
+          {ctx.claimableCompany && (
+            <div className="p-4 rounded-2xl border border-emerald-200 bg-emerald-50 space-y-3">
+              <div className="text-sm text-emerald-900">
+                <p className="font-bold">Existing company workspace found</p>
+                <p className="mt-1">
+                  Reconnect your verified email to{' '}
+                  <strong>{ctx.claimableCompany.companyName}</strong> to keep all existing
+                  estimates, customers, and inventory.
+                </p>
               </div>
-            )}
+              <button
+                type="button"
+                disabled={busy}
+                onClick={(e) => handleCreateWorkspace(e, ctx.claimableCompany!.id)}
+                className="primary w-full min-h-[44px]"
+              >
+                {isSubmitting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" /> Reconnecting…
+                  </>
+                ) : (
+                  <>
+                    Reconnect {ctx.claimableCompany.companyName} <ArrowRight className="w-4 h-4" />
+                  </>
+                )}
+              </button>
+            </div>
+          )}
+
+          <form onSubmit={(e) => handleCreateWorkspace(e)} className="space-y-4">
+            <div>
+              <label htmlFor="workspace-company-name" className="block text-sm font-semibold mb-1.5">
+                Create a new company workspace
+              </label>
+              <div className="relative">
+                <Building2 className="absolute left-3.5 top-4 w-5 h-5 text-slate-400 pointer-events-none" />
+                <input
+                  id="workspace-company-name"
+                  type="text"
+                  required
+                  autoComplete="organization"
+                  className="w-full pl-11 pr-4"
+                  placeholder="Acme Spray Foam LLC"
+                  value={companyName}
+                  onChange={(e) => setCompanyName(e.target.value)}
+                />
+              </div>
+            </div>
 
             <button
               type="submit"
               disabled={busy}
-              className="primary w-full"
+              className="primary w-full min-h-[48px]"
             >
-              {isLoading ? (
+              {isSubmitting ? (
                 <>
-                  <Loader2 className="w-5 h-5 animate-spin" />
-                  Authenticating...
+                  <Loader2 className="w-5 h-5 animate-spin" /> Creating workspace…
                 </>
               ) : (
                 <>
-                  {activeTab === 'crew'
-                    ? 'View jobs'
-                    : isSignup
-                      ? 'Create account'
-                      : 'Sign in'}
-                  <ArrowRight className="w-5 h-5" />
+                  Create company workspace <ArrowRight className="w-5 h-5" />
                 </>
               )}
             </button>
           </form>
 
-          {activeTab === 'admin' && (
-            <div className="mt-6 text-center">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsSignup(!isSignup);
-                  setError(null);
-                }}
-                className="min-h-[44px] px-3 text-sm text-[#A81A20] underline underline-offset-4 font-semibold transition-colors"
-              >
-                {isSignup
-                  ? 'Already have an account? Sign in'
-                  : "Don't have an account? Sign up"}
-              </button>
-            </div>
-          )}
+          <div className="text-xs text-slate-500 leading-relaxed border-t border-slate-200 pt-4">
+            Joining as a field crew member? Ask your company administrator to invite{' '}
+            <strong>{ctx.identity.email}</strong> from <strong>Company profile → Team &amp; Crew Access</strong>, then refresh below.
+          </div>
 
-          {activeTab === 'crew' && (
-            <div className="mt-6 text-center text-xs text-slate-500">
-              Contact your administrator if you don&apos;t have the Company ID or
-              Crew PIN.
+          <div className="flex gap-3">
+            <button
+              type="button"
+              onClick={handleRefreshVerification}
+              disabled={busy}
+              className="secondary flex-1 min-h-[44px]"
+            >
+              <RefreshCw className="w-4 h-4" /> Check invites
+            </button>
+            <button
+              type="button"
+              onClick={handleSignOut}
+              disabled={busy}
+              className="secondary flex-1 min-h-[44px]"
+            >
+              <LogOut className="w-4 h-4" /> Sign out
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    return null;
+  };
+
+  const isCrewIntent = initialMode === 'crew' || Boolean(pendingInviteToken);
+  const isSignupIntent = initialMode === 'signup' && !pendingInviteToken;
+
+  return (
+    <>
+      <ShopHeader onBack={onBack} />
+      <main className="auth-wrap">
+        <div className="auth-panel">
+          <h1 className="app-kicker">RFE Foam Pro</h1>
+
+          {workspaceContext ? (
+            renderAuthenticatedGate(workspaceContext)
+          ) : (
+            <div className="pt-4 space-y-5">
+              <div>
+                <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
+                  {pendingInviteToken
+                    ? 'Accept your team invitation'
+                    : isCrewIntent
+                      ? 'Crew & team sign in'
+                      : isSignupIntent
+                        ? 'Create a company account'
+                        : 'Sign in to RFE Foam Pro'}
+                </h2>
+                <p className="text-sm text-slate-600 mt-2 leading-relaxed">
+                  {pendingInviteToken
+                    ? 'Sign in or create your WorkOS account with the invited email address to join your company workspace.'
+                    : isCrewIntent
+                      ? 'Each crew member signs in with their own invited email address through WorkOS—no shared PINs required.'
+                      : 'Sign in with email and password, Google, or passkeys through WorkOS AuthKit with automatic session renewal.'}
+                </p>
+              </div>
+
+              {error && (
+                <div
+                  role="alert"
+                  className="p-3.5 bg-red-50 text-red-700 text-sm rounded-xl flex items-start gap-2.5 border border-red-200"
+                >
+                  <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
+                  <span>{error}</span>
+                </div>
+              )}
+
+              <div className="space-y-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleStartWorkosSignIn(isSignupIntent ? 'sign-up' : 'sign-in')
+                  }
+                  disabled={busy}
+                  className="primary w-full min-h-[48px]"
+                >
+                  {isStartingAuth ? (
+                    <>
+                      <Loader2 className="w-5 h-5 animate-spin" />
+                      Connecting to WorkOS…
+                    </>
+                  ) : (
+                    <>
+                      <ShieldCheck className="w-5 h-5" />
+                      {isSignupIntent ? 'Create account with WorkOS' : 'Continue with WorkOS'}
+                      <ArrowRight className="w-4 h-4" />
+                    </>
+                  )}
+                </button>
+
+                {!isSignupIntent ? (
+                  <button
+                    type="button"
+                    onClick={() => handleStartWorkosSignIn('sign-up')}
+                    disabled={busy}
+                    className="secondary w-full min-h-[48px]"
+                  >
+                    New company? Create an account
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleStartWorkosSignIn('sign-in')}
+                    disabled={busy}
+                    className="secondary w-full min-h-[48px]"
+                  >
+                    Already have an account? Sign in
+                  </button>
+                )}
+              </div>
+
+              <div className="border-t border-slate-200 pt-4 space-y-2 text-xs text-slate-500">
+                <div className="flex items-start gap-2">
+                  <HardHat className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+                  <span>
+                    <strong>Field crew:</strong> Ask your company admin for an email invitation,
+                    then sign in above to view your assigned work orders.
+                  </span>
+                </div>
+              </div>
             </div>
           )}
         </div>
-        </div>
+
         {installPrompt && (
           <button className="secondary mx-auto mt-4" onClick={onInstall}>
             <Download size={18} /> Install Foam Pro

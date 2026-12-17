@@ -1,17 +1,10 @@
-import { ConvexError } from "convex/values";
-import type { GenericMutationCtx, GenericQueryCtx } from "convex/server";
-import type { DataModel, Id } from "../_generated/dataModel";
-
-export const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 30; // 30 days
+export const REFRESH_SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 30; // 30 days
+export const INVITE_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
 
 export function round2(num: unknown): number {
   const n = Number(num);
   if (!Number.isFinite(n)) return 0;
   return Math.round((n + Number.EPSILON) * 100) / 100;
-}
-
-export function cleanPin(val: unknown): string {
-  return String(val ?? "").replace(/^'/, "").trim();
 }
 
 export async function sha256Hex(input: string): Promise<string> {
@@ -23,49 +16,6 @@ export async function sha256Hex(input: string): Promise<string> {
     hex += bytes[i].toString(16).padStart(2, "0");
   }
   return hex;
-}
-
-export interface VerifiedSession {
-  sessionId: Id<"sessions">;
-  companyId: Id<"companies">;
-  username: string;
-  role: "admin" | "crew";
-}
-
-export async function requireSession(
-  ctx: GenericQueryCtx<DataModel> | GenericMutationCtx<DataModel>,
-  token: string,
-  requiredRole?: "admin" | "crew"
-): Promise<VerifiedSession> {
-  const rawToken = String(token || "").trim();
-  if (!rawToken) {
-    throw new ConvexError("Unauthorized: Missing session token.");
-  }
-
-  const tokenHash = await sha256Hex(rawToken);
-  const session = await ctx.db
-    .query("sessions")
-    .withIndex("by_token_hash", (q) => q.eq("tokenHash", tokenHash))
-    .unique();
-
-  if (!session) {
-    throw new ConvexError("Unauthorized: Invalid session. Please log in again.");
-  }
-
-  if (Date.now() > session.expiresAt) {
-    throw new ConvexError("Unauthorized: Session expired. Please log in again.");
-  }
-
-  if (requiredRole && session.role !== requiredRole) {
-    throw new ConvexError("Forbidden: Insufficient permissions for this action.");
-  }
-
-  return {
-    sessionId: session._id,
-    companyId: session.companyId,
-    username: session.username,
-    role: session.role,
-  };
 }
 
 export interface ComputedFinancials {

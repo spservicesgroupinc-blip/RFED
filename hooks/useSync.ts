@@ -1,25 +1,70 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useCalculator, DEFAULT_STATE } from '../context/CalculatorContext';
 import { syncUp, syncDown } from '../services/api';
-import { clearActiveSession } from '../services/sessionStore';
+import {
+  clearActiveSession,
+  getScopedOfflineCacheKey,
+  purgeLegacyOfflineCaches,
+} from '../services/sessionStore';
+import type { CalculatorState, UserSession } from '../types';
+
+function mergeCloudState(cloudData: Partial<CalculatorState>): CalculatorState {
+  return {
+    ...DEFAULT_STATE,
+    ...cloudData,
+    companyProfile: {
+      ...DEFAULT_STATE.companyProfile,
+      ...(cloudData.companyProfile || {}),
+    },
+    warehouse: {
+      ...DEFAULT_STATE.warehouse,
+      ...(cloudData.warehouse || {}),
+    },
+    costs: { ...DEFAULT_STATE.costs, ...(cloudData.costs || {}) },
+    yields: { ...DEFAULT_STATE.yields, ...(cloudData.yields || {}) },
+    expenses: { ...DEFAULT_STATE.expenses, ...(cloudData.expenses || {}) },
+    lifetimeUsage: {
+      ...DEFAULT_STATE.lifetimeUsage,
+      ...(cloudData.lifetimeUsage || {}),
+    },
+  };
+}
+
+function writeScopedCache(session: UserSession, serialized: string): void {
+  try {
+    localStorage.setItem(getScopedOfflineCacheKey(session), serialized);
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 export const useSync = () => {
   const { state, dispatch } = useCalculator();
   const { session, appData, ui } = state;
   const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastSyncedStateRef = useRef<string>('');
+  const hasCloudHydratedRef = useRef<boolean>(false);
+  const [cloudLoadError, setCloudLoadError] = useState<string | null>(null);
 
-  // 1. CLEAN UP ANY LEGACY LOCALSTORAGE SESSION TOKENS ON MOUNT
+  // 1. Clean up legacy caches and reset hydration flag when signed out
   useEffect(() => {
+    purgeLegacyOfflineCaches();
     if (!session) {
+      hasCloudHydratedRef.current = false;
+      lastSyncedStateRef.current = '';
+      setCloudLoadError(null);
       clearActiveSession();
       dispatch({ type: 'SET_LOADING', payload: false });
     }
   }, [session, dispatch]);
 
-  // 2. CLOUD-FIRST INITIALIZATION (CONVEX)
+  // 2. Cloud-first initialization (Convex) — never enables auto-syncUp on failure
   useEffect(() => {
     if (!session) return;
+
+    let cancelled = false;
+    hasCloudHydratedRef.current = false;
+    setCloudLoadError(null);
 
     const initializeApp = async () => {
       dispatch({ type: 'SET_LOADING', payload: true });
@@ -27,53 +72,38 @@ export const useSync = () => {
 
       try {
         const cloudData = await syncDown(session.spreadsheetId);
+        if (cancelled) return;
 
-        if (cloudData) {
-          const mergedState = {
-            ...DEFAULT_STATE,
-            ...cloudData,
-            companyProfile: {
-              ...DEFAULT_STATE.companyProfile,
-              ...(cloudData.companyProfile || {}),
-            },
-            warehouse: {
-              ...DEFAULT_STATE.warehouse,
-              ...(cloudData.warehouse || {}),
-            },
-            costs: { ...DEFAULT_STATE.costs, ...(cloudData.costs || {}) },
-            yields: { ...DEFAULT_STATE.yields, ...(cloudData.yields || {}) },
-            expenses: { ...DEFAULT_STATE.expenses, ...(cloudData.expenses || {}) },
-            lifetimeUsage: {
-              ...DEFAULT_STATE.lifetimeUsage,
-              ...(cloudData.lifetimeUsage || {}),
-            },
-          };
+        const mergedState = mergeCloudState(cloudData);
+        const serialized = JSON.stringify(mergedState);
 
-          dispatch({ type: 'LOAD_DATA', payload: mergedState });
-          dispatch({ type: 'SET_INITIALIZED', payload: true });
-          lastSyncedStateRef.current = JSON.stringify(mergedState);
-          dispatch({ type: 'SET_SYNC_STATUS', payload: 'success' });
+        hasCloudHydratedRef.current = true;
+        lastSyncedStateRef.current = serialized;
+        setCloudLoadError(null);
 
-          setTimeout(() => {
-            dispatch({ type: 'SET_SYNC_STATUS', payload: 'idle' });
-          }, 3000);
+        // Save strictly to company+role+user isolated offline cache
+        writeScopedCache(session, serialized);
 
-          if (session.role === 'admin' && !mergedState.companyProfile.crewAccessPin) {
-            dispatch({
-              type: 'SET_NOTIFICATION',
-              payload: {
-                type: 'error',
-                message: 'Warning: Crew PIN not configured.',
-              },
-            });
-          }
-        } else {
-          throw new Error('Empty response from cloud');
-        }
-      } catch (e) {
-        console.error('Cloud sync failed:', e);
+        dispatch({ type: 'LOAD_DATA', payload: mergedState });
+        dispatch({ type: 'SET_INITIALIZED', payload: true });
+        dispatch({ type: 'SET_SYNC_STATUS', payload: 'success' });
 
-        const localSaved = localStorage.getItem(`foamProState_${session.username}`);
+        setTimeout(() => {
+          dispatch({ type: 'SET_SYNC_STATUS', payload: 'idle' });
+        }, 3000);
+      } catch (err: any) {
+        if (cancelled) return;
+        console.error('Cloud syncDown failed (blocking auto-syncUp to protect cloud data):', err);
+
+        // CRITICAL SAFETY: keep hasCloudHydratedRef = false so empty or stale local
+        // records can NEVER auto-sync over existing cloud customers, inventory, or equipment.
+        hasCloudHydratedRef.current = false;
+        const message =
+          err?.message || 'Unable to load cloud data. Check your connection and retry.';
+        setCloudLoadError(message);
+
+        const scopedKey = getScopedOfflineCacheKey(session);
+        const localSaved = localStorage.getItem(scopedKey);
 
         if (localSaved) {
           try {
@@ -85,46 +115,48 @@ export const useSync = () => {
               type: 'SET_NOTIFICATION',
               payload: {
                 type: 'error',
-                message: 'Offline Mode: Using local backup.',
+                message: 'Offline read-only mode: showing last cached copy. Cloud sync paused until reconnected.',
               },
             });
           } catch {
             dispatch({ type: 'LOAD_DATA', payload: DEFAULT_STATE });
-            dispatch({ type: 'SET_INITIALIZED', payload: true });
+            dispatch({ type: 'SET_INITIALIZED', payload: false });
             dispatch({ type: 'SET_SYNC_STATUS', payload: 'error' });
           }
         } else {
           dispatch({ type: 'LOAD_DATA', payload: DEFAULT_STATE });
-          dispatch({ type: 'SET_INITIALIZED', payload: true });
+          dispatch({ type: 'SET_INITIALIZED', payload: false });
           dispatch({ type: 'SET_SYNC_STATUS', payload: 'error' });
           dispatch({
             type: 'SET_NOTIFICATION',
             payload: {
               type: 'error',
-              message: 'Sync Failed. Check Internet Connection.',
+              message: 'Could not reach cloud workspace. Cloud writes are paused until you reconnect.',
             },
           });
         }
       } finally {
-        dispatch({ type: 'SET_LOADING', payload: false });
+        if (!cancelled) {
+          dispatch({ type: 'SET_LOADING', payload: false });
+        }
       }
     };
 
     initializeApp();
-  }, [session, dispatch]);
 
-  // 3. AUTO-SYNC (Write to Convex Cloud)
+    return () => {
+      cancelled = true;
+    };
+  }, [session?.userId, session?.spreadsheetId, session?.role, dispatch]);
+
+  // 3. Auto-sync (Write to Convex Cloud) — strictly gated on confirmed cloud hydration
   useEffect(() => {
     if (ui.isLoading || !ui.isInitialized || !session) return;
     if (session.role === 'crew') return;
+    if (!hasCloudHydratedRef.current) return;
 
     const currentStateStr = JSON.stringify(appData);
-
-    try {
-      localStorage.setItem(`foamProState_${session.username}`, currentStateStr);
-    } catch {
-      // Ignore storage quota errors
-    }
+    writeScopedCache(session, currentStateStr);
 
     if (currentStateStr === lastSyncedStateRef.current) return;
 
@@ -132,9 +164,13 @@ export const useSync = () => {
     if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
 
     syncTimerRef.current = setTimeout(async () => {
+      if (!hasCloudHydratedRef.current) return;
       dispatch({ type: 'SET_SYNC_STATUS', payload: 'syncing' });
 
-      const success = await syncUp(appData, session.spreadsheetId);
+      const success = await syncUp(appData, session.spreadsheetId, {
+        hydratedFromServer: true,
+        allowEmptyCollectionDeletes: false,
+      });
 
       if (success) {
         lastSyncedStateRef.current = currentStateStr;
@@ -150,15 +186,61 @@ export const useSync = () => {
     };
   }, [appData, ui.isLoading, ui.isInitialized, session, dispatch]);
 
-  // 4. MANUAL FORCE SYNC (Push)
-  const handleManualSync = async () => {
+  // 4. Force refresh (Pull from Convex Cloud)
+  const forceRefresh = useCallback(async () => {
     if (!session) return;
     dispatch({ type: 'SET_SYNC_STATUS', payload: 'syncing' });
+    try {
+      const cloudData = await syncDown(session.spreadsheetId);
+      const mergedState = mergeCloudState(cloudData);
+      const serialized = JSON.stringify(mergedState);
 
-    const success = await syncUp(appData, session.spreadsheetId);
+      hasCloudHydratedRef.current = true;
+      lastSyncedStateRef.current = serialized;
+      setCloudLoadError(null);
+      writeScopedCache(session, serialized);
+
+      dispatch({ type: 'LOAD_DATA', payload: mergedState });
+      dispatch({ type: 'SET_INITIALIZED', payload: true });
+      dispatch({ type: 'SET_SYNC_STATUS', payload: 'success' });
+      setTimeout(() => dispatch({ type: 'SET_SYNC_STATUS', payload: 'idle' }), 3000);
+    } catch (err: any) {
+      console.error(err);
+      setCloudLoadError(err?.message || 'Refresh failed.');
+      dispatch({ type: 'SET_SYNC_STATUS', payload: 'error' });
+      dispatch({
+        type: 'SET_NOTIFICATION',
+        payload: { type: 'error', message: 'Could not refresh cloud data. Check your connection.' },
+      });
+    }
+  }, [session, dispatch]);
+
+  // 5. Manual force sync (Push) — blocked if initial cloud load failed
+  const handleManualSync = useCallback(async () => {
+    if (!session || session.role === 'crew') return;
+    if (!hasCloudHydratedRef.current) {
+      dispatch({
+        type: 'SET_NOTIFICATION',
+        payload: {
+          type: 'error',
+          message: 'Reconnect and reload cloud data before pushing changes.',
+        },
+      });
+      await forceRefresh();
+      return;
+    }
+
+    dispatch({ type: 'SET_SYNC_STATUS', payload: 'syncing' });
+
+    const success = await syncUp(appData, session.spreadsheetId, {
+      hydratedFromServer: true,
+      allowEmptyCollectionDeletes: false,
+    });
 
     if (success) {
-      lastSyncedStateRef.current = JSON.stringify(appData);
+      const serialized = JSON.stringify(appData);
+      lastSyncedStateRef.current = serialized;
+      writeScopedCache(session, serialized);
       dispatch({ type: 'SET_SYNC_STATUS', payload: 'success' });
       dispatch({
         type: 'SET_NOTIFICATION',
@@ -172,32 +254,12 @@ export const useSync = () => {
         payload: { type: 'error', message: 'Sync Failed. Check Internet.' },
       });
     }
-  };
+  }, [session, appData, dispatch, forceRefresh]);
 
-  // 5. FORCE REFRESH (Pull)
-  const forceRefresh = async () => {
-    if (!session) return;
-    dispatch({ type: 'SET_SYNC_STATUS', payload: 'syncing' });
-    try {
-      const cloudData = await syncDown(session.spreadsheetId);
-      if (cloudData) {
-        const mergedState = { ...state.appData, ...cloudData };
-        dispatch({ type: 'LOAD_DATA', payload: mergedState });
-        lastSyncedStateRef.current = JSON.stringify(mergedState);
-        dispatch({ type: 'SET_SYNC_STATUS', payload: 'success' });
-        setTimeout(() => dispatch({ type: 'SET_SYNC_STATUS', payload: 'idle' }), 3000);
-      } else {
-        throw new Error('Failed to fetch data');
-      }
-    } catch (e) {
-      console.error(e);
-      dispatch({ type: 'SET_SYNC_STATUS', payload: 'error' });
-      dispatch({
-        type: 'SET_NOTIFICATION',
-        payload: { type: 'error', message: 'Refresh Failed.' },
-      });
-    }
+  return {
+    handleManualSync,
+    forceRefresh,
+    cloudLoadError,
+    isCloudHydrated: hasCloudHydratedRef.current,
   };
-
-  return { handleManualSync, forceRefresh };
 };

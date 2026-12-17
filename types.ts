@@ -67,7 +67,7 @@ export interface CompanyProfile {
   email: string;
   website: string;
   logoUrl: string;
-  crewAccessPin: string;
+  crewAccessPin?: string;
 }
 
 export interface CustomerProfile {
@@ -245,6 +245,7 @@ export interface EstimateRecord {
   pdfLink?: string;
   sitePhotos?: string[];
   inventoryProcessed?: boolean;
+  assignedMemberIds?: string[];
   lastModified?: string;
 }
 
@@ -309,12 +310,104 @@ export interface CalculatorState {
 }
 
 export interface UserSession {
+  userId: string;
+  memberId?: string;
   username: string;
+  displayName: string;
   companyName: string;
-  email?: string;
+  email: string;
+  emailVerified: boolean;
   spreadsheetId: string;
   folderId?: string;
-  token?: string;
   role: 'admin' | 'crew';
-  authProvider?: 'workos' | 'local';
+  authProvider: 'workos';
 }
+
+export interface WorkosIdentitySummary {
+  id: string;
+  email: string;
+  emailVerified: boolean;
+  displayName: string;
+}
+
+export interface PendingInviteSummary {
+  inviteId: string;
+  companyName: string;
+  role: 'admin' | 'crew';
+  displayName: string;
+  expiresAt: number;
+}
+
+export interface ConvexVerifiedIdentity {
+  workosUserId: string;
+  email: string;
+  emailLower: string;
+  emailVerified: boolean;
+  displayName: string;
+}
+
+export type WorkspaceContextResult =
+  | {
+      status: 'active';
+      identity: ConvexVerifiedIdentity;
+      role: 'admin' | 'crew';
+      memberId: string;
+      company: { id: string; companyName: string; username: string };
+    }
+  | {
+      status: 'migrate_owner';
+      identity: ConvexVerifiedIdentity;
+      company: { id: string; companyName: string; username: string };
+    }
+  | {
+      status: 'invited';
+      identity: ConvexVerifiedIdentity;
+      pendingInvites: PendingInviteSummary[];
+    }
+  | {
+      status: 'needs_onboarding';
+      identity: ConvexVerifiedIdentity;
+      emailVerificationRequired: boolean;
+      claimableCompany: { id: string; companyName: string } | null;
+    }
+  | {
+      status: 'revoked';
+      identity: ConvexVerifiedIdentity;
+    };
+
+export interface TeamMemberRecord {
+  id: string;
+  workosUserId: string;
+  email: string;
+  displayName: string;
+  role: 'admin' | 'crew';
+  status: 'active' | 'revoked';
+  joinedAt: number;
+  lastActiveAt?: number;
+  revokedAt?: number;
+  isSelf: boolean;
+}
+
+export interface TeamInviteRecord {
+  id: string;
+  email: string;
+  displayName: string;
+  role: 'admin' | 'crew';
+  createdAt: number;
+  expiresAt: number;
+}
+
+export interface TeamActivityRecord {
+  id: string;
+  type: 'time_log' | 'material_log';
+  actor: string;
+  summary: string;
+  timestamp: number;
+}
+
+export interface TeamAndActivityData {
+  members: TeamMemberRecord[];
+  invites: TeamInviteRecord[];
+  recentActivity: TeamActivityRecord[];
+}
+

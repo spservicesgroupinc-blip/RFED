@@ -5,9 +5,8 @@ import react from '@vitejs/plugin-react';
 export default defineConfig(() => {
     return {
       server: {
-        port: 3016,
-        host: '127.0.0.1',
-        strictPort: true,
+        port: 3000,
+        host: '0.0.0.0',
       },
       optimizeDeps: {
         esbuildOptions: { tsconfig: fileURLToPath(new URL('./tsconfig.json', import.meta.url)) },

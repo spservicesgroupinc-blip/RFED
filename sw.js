@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rfe-foam-pro-v12-desktop';
+const CACHE_NAME = 'rfe-foam-pro-v13-desktop';
 const URLS_TO_CACHE = [
   './index.html',
   './manifest.json',
@@ -37,7 +37,8 @@ self.addEventListener('fetch', (event) => {
     url.includes('.convex.cloud') ||
     url.includes('.convex.site') ||
     url.includes('api.workos.com') ||
-    url.includes('auth-callback.html') ||
+    url.includes('/api/auth/') ||
+    url.includes('/auth/callback') ||
     url.includes('script.google.com')
   ) {
     return;

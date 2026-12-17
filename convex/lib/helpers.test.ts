@@ -1,17 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cleanPin, computeJobFinancials, round2, sha256Hex } from "./helpers";
+import { computeJobFinancials, round2, sha256Hex } from "./helpers";
 
 test("round2 rounds finite values to two decimals and guards invalid inputs", () => {
   assert.equal(round2(10.125), 10.13);
   assert.equal(round2("42.556"), 42.56);
   assert.equal(round2(Number.NaN), 0);
   assert.equal(round2(undefined), 0);
-});
-
-test("cleanPin strips leading spreadsheet apostrophes and whitespace", () => {
-  assert.equal(cleanPin("'4821 "), "4821");
-  assert.equal(cleanPin(" 0099"), "0099");
 });
 
 test("sha256Hex produces deterministic 64-char hex digest", async () => {

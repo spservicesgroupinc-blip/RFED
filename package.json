@@ -4,18 +4,24 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite --configLoader runner",
+    "dev": "tsx server.ts",
+    "start": "node server.ts",
     "build": "vite build --configLoader runner",
     "preview": "vite preview --configLoader runner",
     "lint": "tsc --noEmit"
   },
   "dependencies": {
+    "@types/cookie-parser": "^1.4.10",
+    "@types/express": "^5.0.6",
     "convex": "^1.52.0",
+    "cookie-parser": "^1.4.7",
+    "express": "^5.3.0",
     "jspdf": "2.5.1",
     "jspdf-autotable": "3.8.2",
     "lucide-react": "^0.561.0",
     "react": "^19.2.3",
-    "react-dom": "^19.2.3"
+    "react-dom": "^19.2.3",
+    "tsx": "^4.23.16"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",

@@ -1,21 +1,27 @@
 
-import React, { useMemo, useEffect, useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import React, { useMemo, useEffect, useState, useCallback } from 'react';
+import { Loader2, RefreshCw, AlertTriangle } from 'lucide-react';
 import { 
-  CalculationMode, 
   EstimateRecord,
-  CustomerProfile,
   CalculatorState,
   EquipmentItem,
-  InvoiceLineItem
+  InvoiceLineItem,
+  UserSession,
+  WorkspaceContextResult
 } from '../types';
 import { useCalculator, DEFAULT_STATE } from '../context/CalculatorContext';
 import { useSync } from '../hooks/useSync';
 import { useEstimates } from '../hooks/useEstimates';
 import { calculateResults } from '../utils/calculatorHelpers';
-import { generateEstimatePDF, generateDocumentPDF, generateWorkOrderPDF } from '../utils/pdfGenerator';
-import { syncUp, logoutUser } from '../services/api';
-import { setActiveSession } from '../services/sessionStore';
+import { generateEstimatePDF, generateDocumentPDF } from '../utils/pdfGenerator';
+import {
+  syncUp,
+  logoutUser,
+  restoreServerSession,
+  getWorkspaceContext,
+  ensureLegacyOwnerMembership,
+} from '../services/api';
+import { clearActiveSession, setActiveSession } from '../services/sessionStore';
 
 import LoginPage from './LoginPage';
 import { LandingPage, type EntryMode } from './LandingPage';
@@ -38,13 +44,89 @@ import { EquipmentTracker } from './EquipmentTracker';
 const SprayFoamCalculator: React.FC = () => {
   const { state, dispatch } = useCalculator();
   const { appData, ui, session } = state;
-  const { handleManualSync, forceRefresh } = useSync(); 
+  const { handleManualSync, forceRefresh, cloudLoadError } = useSync(); 
   const { loadEstimateForEditing, saveEstimate, handleDeleteEstimate, handleMarkPaid, saveCustomer, confirmWorkOrder, createPurchaseOrder } = useEstimates();
 
   const [entryMode, setEntryMode] = useState<EntryMode>('admin');
+  const [isRestoringAuth, setIsRestoringAuth] = useState(true);
+  const [workspaceContext, setWorkspaceContext] = useState<WorkspaceContextResult | null>(null);
+  const [pendingInviteToken, setPendingInviteToken] = useState<string | null>(() => {
+    try {
+      const token = new URLSearchParams(window.location.search).get('invite');
+      return token ? token.trim() : null;
+    } catch {
+      return null;
+    }
+  });
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [autoTriggerCustomerModal, setAutoTriggerCustomerModal] = useState(false);
   const [initialDashboardFilter, setInitialDashboardFilter] = useState<'all' | 'work_orders'>('all');
+
+  const resolveAuthenticatedWorkspace = useCallback(async () => {
+    setIsRestoringAuth(true);
+    try {
+      const serverSession = await restoreServerSession(false);
+      if (!serverSession.authenticated) {
+        clearActiveSession();
+        setWorkspaceContext(null);
+        dispatch({ type: 'SET_SESSION', payload: null });
+        return;
+      }
+
+      let ctx = await getWorkspaceContext();
+
+      // Transparently migrate existing WorkOS company owner to companyMembers
+      if (ctx.status === 'migrate_owner') {
+        await ensureLegacyOwnerMembership();
+        ctx = await getWorkspaceContext();
+      }
+
+      if (ctx.status === 'active') {
+        const nextSession: UserSession = {
+          userId: ctx.identity.workosUserId,
+          memberId: ctx.memberId,
+          username: ctx.company.username,
+          displayName: ctx.identity.displayName,
+          companyName: ctx.company.companyName,
+          email: ctx.identity.email,
+          emailVerified: ctx.identity.emailVerified,
+          spreadsheetId: ctx.company.id,
+          role: ctx.role,
+          authProvider: 'workos',
+        };
+        setActiveSession(nextSession);
+        setWorkspaceContext(null);
+        setPendingInviteToken(null);
+        if (window.location.search.includes('invite=')) {
+          window.history.replaceState({}, document.title, window.location.pathname);
+        }
+        dispatch({ type: 'SET_TRIAL_ACCESS', payload: true });
+        dispatch({ type: 'SET_SESSION', payload: nextSession });
+        return;
+      }
+
+      // Signed in to WorkOS, but needs onboarding, email verification, invite acceptance, or revoked notice
+      setWorkspaceContext(ctx);
+      dispatch({ type: 'SET_TRIAL_ACCESS', payload: true });
+      dispatch({ type: 'SET_SESSION', payload: null });
+    } catch (err) {
+      console.error('Session restore warning:', err);
+      clearActiveSession();
+      setWorkspaceContext(null);
+      dispatch({ type: 'SET_SESSION', payload: null });
+    } finally {
+      setIsRestoringAuth(false);
+    }
+  }, [dispatch]);
+
+  // Restore persistent HttpOnly WorkOS + Convex session automatically on page load / refresh
+  useEffect(() => {
+    if (pendingInviteToken) {
+      setEntryMode('crew');
+      dispatch({ type: 'SET_TRIAL_ACCESS', payload: true });
+    }
+    void resolveAuthenticatedWorkspace();
+  }, [resolveAuthenticatedWorkspace, pendingInviteToken, dispatch]);
 
   // Handle PWA Installation Logic
   useEffect(() => {
@@ -102,8 +184,9 @@ const SprayFoamCalculator: React.FC = () => {
 
   const results = useMemo(() => calculateResults(appData), [appData]);
 
-  const handleLogout = () => {
-    void logoutUser();
+  const handleLogout = async () => {
+    await logoutUser();
+    setWorkspaceContext(null);
     dispatch({ type: 'LOGOUT' });
   };
 
@@ -200,13 +283,16 @@ const SprayFoamCalculator: React.FC = () => {
       });
 
       if (savedRecord) {
-          if (session?.spreadsheetId) {
+          if (session?.spreadsheetId && ui.isInitialized) {
              dispatch({ type: 'SET_SYNC_STATUS', payload: 'syncing' });
              const stateSnapshot = {
                  ...appData,
                  savedEstimates: appData.savedEstimates.map(e => e.id === savedRecord.id ? savedRecord : e)
              };
-             await syncUp(stateSnapshot, session.spreadsheetId);
+             await syncUp(stateSnapshot, session.spreadsheetId, {
+               hydratedFromServer: true,
+               allowEmptyCollectionDeletes: false,
+             });
           }
           await handleMarkPaid(savedRecord.id);
       }
@@ -264,8 +350,11 @@ const SprayFoamCalculator: React.FC = () => {
   };
 
   // Called when WorkOrderStage confirms
-  const handleConfirmWorkOrder = async (customLines: InvoiceLineItem[]) => {
-      await confirmWorkOrder(results, customLines);
+  const handleConfirmWorkOrder = async (
+    customLines: InvoiceLineItem[],
+    assignedMemberIds?: string[]
+  ) => {
+      await confirmWorkOrder(results, customLines, assignedMemberIds);
   };
 
   const handleQuickAction = (action: 'new_estimate' | 'new_customer' | 'new_invoice') => {
@@ -297,7 +386,15 @@ const SprayFoamCalculator: React.FC = () => {
       }
   };
 
-  if (!ui.hasTrialAccess && !session) {
+  if (isRestoringAuth) {
+      return (
+        <div className="flex h-screen items-center justify-center text-slate-600 bg-slate-50">
+          <Loader2 className="animate-spin mr-2 w-5 h-5 text-brand" /> Restoring session…
+        </div>
+      );
+  }
+
+  if (!ui.hasTrialAccess && !session && !workspaceContext) {
       return <LandingPage onEnterApp={(mode) => {
         setEntryMode(mode);
         dispatch({ type: 'SET_TRIAL_ACCESS', payload: true });
@@ -307,18 +404,19 @@ const SprayFoamCalculator: React.FC = () => {
   if (!session) {
       return <LoginPage
           initialMode={entryMode}
-          onBack={() => dispatch({ type: 'SET_TRIAL_ACCESS', payload: false })}
-          onLoginSuccess={(s) => { 
-              setActiveSession(s);
-              dispatch({ type: 'SET_SESSION', payload: s }); 
-              localStorage.setItem('foamProTrialAccess', 'true');
-          }} 
+          onBack={() => {
+            setWorkspaceContext(null);
+            dispatch({ type: 'SET_TRIAL_ACCESS', payload: false });
+          }}
+          onAuthReady={resolveAuthenticatedWorkspace}
+          workspaceContext={workspaceContext}
+          pendingInviteToken={pendingInviteToken}
           installPrompt={deferredPrompt}
           onInstall={handleInstallApp}
       />;
   }
 
-  if (ui.isLoading) return <div className="flex h-screen items-center justify-center text-slate-400 bg-slate-900"><Loader2 className="animate-spin mr-2"/> Opening your workspace…</div>;
+  if (ui.isLoading) return <div className="flex h-screen items-center justify-center text-slate-600 bg-slate-50"><Loader2 className="animate-spin mr-2 w-5 h-5 text-brand"/> Opening your workspace…</div>;
 
   if (session.role === 'crew') {
       return (
@@ -347,6 +445,28 @@ const SprayFoamCalculator: React.FC = () => {
       installPrompt={deferredPrompt}
       onInstall={handleInstallApp}
     >
+        {cloudLoadError && (
+            <div
+              role="alert"
+              className="mb-4 p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            >
+              <div className="flex items-start gap-2.5 text-sm">
+                <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-bold">Cloud sync paused (read-only offline protection):</span>{' '}
+                  {cloudLoadError}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => void forceRefresh()}
+                className="secondary min-h-[44px] px-4 shrink-0"
+              >
+                <RefreshCw className="w-4 h-4" /> Retry cloud load
+              </button>
+            </div>
+        )}
+
         {ui.view === 'dashboard' && (
             <Dashboard 
                 state={appData} 

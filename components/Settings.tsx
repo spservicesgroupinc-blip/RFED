@@ -29,9 +29,9 @@ export const Settings: React.FC<SettingsProps> = ({ state, onUpdateState, onManu
          </div>
          <div className="bg-white p-8 rounded-3xl border shadow-sm space-y-8">
              
-             {/* Note about Crew Access */}
-             <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 text-xs text-slate-500 font-medium">
-                Open <strong>Account → Company profile</strong> to manage the company ID and crew PIN.
+             {/* Note about Team & Crew Access */}
+             <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 text-xs text-slate-600 font-medium">
+                Open <strong>Account → Company profile</strong> to invite individual crew members, manage access, and review field activity.
              </div>
 
              <div className="space-y-6">

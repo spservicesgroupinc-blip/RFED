@@ -4,8 +4,8 @@ import React, { useState, useEffect } from 'react';
 import { 
     LogOut, RefreshCw, MapPin, Calendar, HardHat, FileText, 
     ChevronLeft, CheckCircle2, Package, AlertTriangle, User, 
-    ArrowRight, Play, Square, Clock, Save, Loader2, Download,
-    MessageSquare, History
+    ArrowRight, Play, Clock, Loader2, Download,
+    MessageSquare, History, Lock, Unlock
 } from 'lucide-react';
 import { CalculatorState, EstimateRecord, UserSession } from '../types';
 import { logCrewTime, completeJob, startJob } from '../services/api';
@@ -35,7 +35,14 @@ const isSafeHttpsUrl = (url?: string): boolean => {
 export const CrewDashboard: React.FC<CrewDashboardProps> = ({ state, session, onLogout, syncStatus, onSync, installPrompt, onInstall }) => {
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [showHistory, setShowHistory] = useState(false);
+  const [isDeviceLocked, setIsDeviceLocked] = useState(false);
+  const [isUnlocking, setIsUnlocking] = useState(false);
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
+  const workerId = session?.userId || 'crew';
+  const workerName = session?.displayName || session?.username || 'Crew Member';
+  const timerStartKey = `foamPro_crewStartTime_${workerId}`;
+  const timerJobKey = `foamPro_crewActiveJob_${workerId}`;
   
   // Timer State
   const [isTimerRunning, setIsTimerRunning] = useState(false);
@@ -71,17 +78,17 @@ export const CrewDashboard: React.FC<CrewDashboardProps> = ({ state, session, on
     return () => clearInterval(syncInterval);
   }, [isTimerRunning, showCompletionModal, isCompleting, onSync]);
 
-  // Restore timer state on load
+  // Restore timer state scoped to this signed-in worker
   useEffect(() => {
-      const savedStart = localStorage.getItem('foamPro_crewStartTime');
-      const savedJobId = localStorage.getItem('foamPro_crewActiveJob');
+      const savedStart = localStorage.getItem(timerStartKey);
+      const savedJobId = localStorage.getItem(timerJobKey);
       
       if (savedStart && savedJobId) {
           setJobStartTime(savedStart);
           setIsTimerRunning(true);
           setSelectedJobId(savedJobId);
       }
-  }, []);
+  }, [timerStartKey, timerJobKey]);
 
   // Timer Tick
   useEffect(() => {
@@ -115,9 +122,9 @@ export const CrewDashboard: React.FC<CrewDashboardProps> = ({ state, session, on
       const now = new Date().toISOString();
       setJobStartTime(now);
       setIsTimerRunning(true);
-      localStorage.setItem('foamPro_crewStartTime', now);
+      localStorage.setItem(timerStartKey, now);
       if (selectedJobId) {
-          localStorage.setItem('foamPro_crewActiveJob', selectedJobId);
+          localStorage.setItem(timerJobKey, selectedJobId);
           void startJob(selectedJobId);
       }
   };
@@ -130,7 +137,7 @@ export const CrewDashboard: React.FC<CrewDashboardProps> = ({ state, session, on
           setIsSyncingTime(true);
           
           const activeSession = session || getActiveSession();
-          const activeUser = activeSession?.username || "Crew";
+          const activeUser = activeSession?.displayName || activeSession?.email || "Crew";
           const woRef = selectedJob.workOrderSheetUrl || selectedJob.id;
           await logCrewTime(woRef, jobStartTime, endTime, activeUser);
 
@@ -140,8 +147,8 @@ export const CrewDashboard: React.FC<CrewDashboardProps> = ({ state, session, on
           setIsTimerRunning(false);
           setJobStartTime(null);
           setElapsedSeconds(0);
-          localStorage.removeItem('foamPro_crewStartTime');
-          localStorage.removeItem('foamPro_crewActiveJob');
+          localStorage.removeItem(timerStartKey);
+          localStorage.removeItem(timerJobKey);
           
           if (isCompletion) {
               const estLabor = selectedJob.expenses?.manHours || 0;
@@ -180,7 +187,7 @@ export const CrewDashboard: React.FC<CrewDashboardProps> = ({ state, session, on
         const finalData = {
             ...actuals,
             completionDate: new Date().toISOString(),
-            completedBy: activeSession.username || "Crew"
+            completedBy: activeSession.displayName || activeSession.email || "Crew"
         };
 
         const success = await completeJob(selectedJob.id, finalData, activeSession.spreadsheetId);
@@ -205,6 +212,58 @@ export const CrewDashboard: React.FC<CrewDashboardProps> = ({ state, session, on
          setIsCompleting(false);
       }
   };
+
+  const handleQuickUnlock = async () => {
+      setIsUnlocking(true);
+      try {
+          await onSync();
+          setIsDeviceLocked(false);
+      } finally {
+          setIsUnlocking(false);
+      }
+  };
+
+  // --- QUICK DEVICE UNLOCK SCREEN FOR RETURNING WORKERS ---
+  if (isDeviceLocked) {
+      return (
+        <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-6">
+            <div className="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-3xl p-8 text-center space-y-6 shadow-2xl">
+                <div className="w-16 h-16 rounded-2xl bg-slate-800 flex items-center justify-center mx-auto text-brand-yellow">
+                    <Lock className="w-8 h-8" />
+                </div>
+                <div>
+                    <p className="text-xs font-bold uppercase tracking-widest text-slate-400">Device Locked</p>
+                    <h2 className="text-2xl font-black mt-1">{workerName}</h2>
+                    {session?.email && (
+                        <p className="text-sm text-slate-400 mt-1">{session.email}</p>
+                    )}
+                </div>
+                <div className="space-y-3 pt-2">
+                    <button
+                        type="button"
+                        onClick={handleQuickUnlock}
+                        disabled={isUnlocking}
+                        className="primary w-full min-h-[48px]"
+                    >
+                        {isUnlocking ? (
+                            <><Loader2 className="w-5 h-5 animate-spin" /> Syncing shift…</>
+                        ) : (
+                            <><Unlock className="w-5 h-5" /> Resume as {workerName}</>
+                        )}
+                    </button>
+                    <button
+                        type="button"
+                        onClick={onLogout}
+                        disabled={isUnlocking}
+                        className="w-full min-h-[48px] rounded-xl border border-slate-700 text-slate-300 hover:bg-slate-800 font-bold text-sm flex items-center justify-center gap-2 transition-colors"
+                    >
+                        <LogOut className="w-4 h-4" /> Switch crew member
+                    </button>
+                </div>
+            </div>
+        </div>
+      );
+  }
 
   // --- JOB DETAIL VIEW ---
   if (selectedJob) {
@@ -547,7 +606,16 @@ export const CrewDashboard: React.FC<CrewDashboardProps> = ({ state, session, on
                             <Download className="w-5 h-5" />
                         </button>
                     )}
-                    <button aria-label="Sign out" onClick={onLogout} className="p-2 bg-slate-800 rounded-xl text-slate-400 hover:text-white hover:bg-slate-700 transition-colors">
+                    <button
+                        type="button"
+                        aria-label="Lock device screen"
+                        title="Quick lock device"
+                        onClick={() => setIsDeviceLocked(true)}
+                        className="min-w-[44px] min-h-[44px] p-2 bg-slate-800 rounded-xl text-slate-300 hover:text-white hover:bg-slate-700 transition-colors flex items-center justify-center"
+                    >
+                        <Lock className="w-5 h-5" />
+                    </button>
+                    <button aria-label="Sign out" onClick={onLogout} className="min-w-[44px] min-h-[44px] p-2 bg-slate-800 rounded-xl text-slate-400 hover:text-white hover:bg-slate-700 transition-colors flex items-center justify-center">
                         <LogOut className="w-5 h-5" />
                     </button>
                 </div>
@@ -555,11 +623,13 @@ export const CrewDashboard: React.FC<CrewDashboardProps> = ({ state, session, on
             <div className="relative z-10 flex justify-between items-center flex-wrap gap-3">
                 <div>
                     <h1 className="text-2xl font-black mb-1">Crew dashboard</h1>
-                    <p className="text-slate-400 text-sm font-medium">Select a work order to begin.</p>
+                    <p className="text-slate-400 text-sm font-medium">
+                        Signed in as <span className="text-white font-semibold">{workerName}</span> · Select a work order to begin.
+                    </p>
                 </div>
                 <button 
                     onClick={() => setShowHistory(!showHistory)}
-                    className={`text-xs font-bold uppercase tracking-widest px-3 py-1.5 rounded-lg border transition-colors flex items-center gap-2 ${showHistory ? 'bg-white text-slate-900 border-white' : 'bg-transparent text-slate-400 border-slate-700 hover:border-slate-500'}`}
+                    className={`min-h-[44px] text-xs font-bold uppercase tracking-widest px-3.5 py-2 rounded-lg border transition-colors flex items-center gap-2 ${showHistory ? 'bg-white text-slate-900 border-white' : 'bg-transparent text-slate-400 border-slate-700 hover:border-slate-500'}`}
                 >
                     <History className="w-4 h-4" /> {showHistory ? 'Hide history' : 'History'}
                 </button>

@@ -14,6 +14,8 @@ import type * as data from "../data.js";
 import type * as files from "../files.js";
 import type * as http from "../http.js";
 import type * as lib_helpers from "../lib/helpers.js";
+import type * as lib_rbac from "../lib/rbac.js";
+import type * as members from "../members.js";
 
 import type {
   ApiFromModules,
@@ -28,6 +30,8 @@ declare const fullApi: ApiFromModules<{
   files: typeof files;
   http: typeof http;
   "lib/helpers": typeof lib_helpers;
+  "lib/rbac": typeof lib_rbac;
+  members: typeof members;
 }>;
 
 /**

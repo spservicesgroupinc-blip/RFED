@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rfe-foam-pro-v12';
+const CACHE_NAME = 'rfe-foam-pro-v13';
 const URLS_TO_CACHE = [
   '/',
   '/index.html',
@@ -33,12 +33,13 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const url = event.request.url;
 
-  // Never cache Convex, WorkOS, OAuth callbacks, or legacy GAS endpoints
+  // Never cache Convex, WorkOS, BFF auth API, or OAuth callback endpoints
   if (
     url.includes('.convex.cloud') ||
     url.includes('.convex.site') ||
     url.includes('api.workos.com') ||
-    url.includes('auth-callback.html') ||
+    url.includes('/api/auth/') ||
+    url.includes('/auth/callback') ||
     url.includes('script.google.com')
   ) {
     return;

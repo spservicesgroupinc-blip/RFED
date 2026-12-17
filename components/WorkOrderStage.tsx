@@ -10,16 +10,18 @@ import {
   Loader2,
   Wrench,
   Plus,
-  Trash2
+  Trash2,
+  Users
 } from 'lucide-react';
-import { CalculatorState, CalculationResults, InvoiceLineItem } from '../types';
+import { CalculatorState, CalculationResults, InvoiceLineItem, TeamMemberRecord } from '../types';
+import { listTeamAndActivity } from '../services/api';
 
 interface WorkOrderStageProps {
   state: CalculatorState;
   results: CalculationResults;
   onUpdateState: (field: keyof CalculatorState, value: any) => void;
   onCancel: () => void;
-  onConfirm: (lines: InvoiceLineItem[]) => Promise<void>;
+  onConfirm: (lines: InvoiceLineItem[], assignedMemberIds?: string[]) => Promise<void>;
 }
 
 export const WorkOrderStage: React.FC<WorkOrderStageProps> = ({ 
@@ -31,6 +33,29 @@ export const WorkOrderStage: React.FC<WorkOrderStageProps> = ({
 }) => {
   const [isProcessing, setIsProcessing] = useState(false);
   const [lines, setLines] = useState<InvoiceLineItem[]>([]);
+  const [crewMembers, setCrewMembers] = useState<TeamMemberRecord[]>([]);
+  const [selectedCrewIds, setSelectedCrewIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    listTeamAndActivity()
+      .then((res) => {
+        if (!active) return;
+        setCrewMembers(res.members.filter((m) => m.status === 'active' && m.role === 'crew'));
+      })
+      .catch(() => {
+        // Non-blocking: team assignment selector is optional
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const toggleCrewMember = (memberId: string) => {
+    setSelectedCrewIds((prev) =>
+      prev.includes(memberId) ? prev.filter((id) => id !== memberId) : [...prev, memberId]
+    );
+  };
 
   // Initialize Default Lines on Mount
   useEffect(() => {
@@ -99,7 +124,7 @@ export const WorkOrderStage: React.FC<WorkOrderStageProps> = ({
 
   const handleConfirm = async () => {
       setIsProcessing(true);
-      await onConfirm(lines); // Pass updated lines to parent
+      await onConfirm(lines, selectedCrewIds.length > 0 ? selectedCrewIds : undefined);
   };
 
   return (
@@ -136,6 +161,44 @@ export const WorkOrderStage: React.FC<WorkOrderStageProps> = ({
                    />
                 </div>
             </div>
+
+            {/* Crew Assignment Card */}
+            {crewMembers.length > 0 && (
+              <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                  <h2 className="flex items-center gap-2 text-sm font-black text-brand uppercase tracking-widest mb-2">
+                     <Users className="w-5 h-5" /> Assign Field Crew
+                  </h2>
+                  <p className="text-xs text-slate-500 mb-4">
+                     Select specific workers to restrict this work order to them, or leave unchecked so all active company crew can view it.
+                  </p>
+                  <div className="space-y-2">
+                     {crewMembers.map((member) => {
+                       const checked = selectedCrewIds.includes(member.id);
+                       return (
+                         <label
+                           key={member.id}
+                           className={`flex items-center justify-between p-3.5 rounded-xl border cursor-pointer min-h-[44px] transition-colors ${
+                             checked
+                               ? 'bg-red-50/60 border-brand text-slate-900'
+                               : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                           }`}
+                         >
+                           <div>
+                             <div className="font-bold text-sm">{member.displayName}</div>
+                             <div className="text-xs text-slate-500">{member.email}</div>
+                           </div>
+                           <input
+                             type="checkbox"
+                             checked={checked}
+                             onChange={() => toggleCrewMember(member.id)}
+                             className="w-5 h-5 accent-brand"
+                           />
+                         </label>
+                       );
+                     })}
+                  </div>
+              </div>
+            )}
 
             {/* Crew Instructions Card */}
             <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
