@@ -6,21 +6,35 @@ import {
     ArrowRight, Play, Square, Clock, Save, Loader2, Download,
     MessageSquare, History
 } from 'lucide-react';
-import { CalculatorState, EstimateRecord } from '../types';
-import { logCrewTime, completeJob } from '../services/api';
+import { CalculatorState, EstimateRecord, UserSession } from '../types';
+import { logCrewTime, completeJob, startJob } from '../services/api';
+import { getActiveSession } from '../services/sessionStore';
+import { generateWorkOrderPDF } from '../utils/pdfGenerator';
 
 interface CrewDashboardProps {
   state: CalculatorState;
+  session?: UserSession | null;
   onLogout: () => void;
   syncStatus: string;
-  onSync: () => Promise<void>; // This is forceRefresh (Sync Down) now passed from parent
+  onSync: () => Promise<void>;
   installPrompt: any;
   onInstall: () => void;
 }
 
-export const CrewDashboard: React.FC<CrewDashboardProps> = ({ state, onLogout, syncStatus, onSync, installPrompt, onInstall }) => {
+const isSafeHttpsUrl = (url?: string): boolean => {
+  if (!url) return false;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+};
+
+export const CrewDashboard: React.FC<CrewDashboardProps> = ({ state, session, onLogout, syncStatus, onSync, installPrompt, onInstall }) => {
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [showHistory, setShowHistory] = useState(false);
+  const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   
   // Timer State
   const [isTimerRunning, setIsTimerRunning] = useState(false);
@@ -101,7 +115,10 @@ export const CrewDashboard: React.FC<CrewDashboardProps> = ({ state, onLogout, s
       setJobStartTime(now);
       setIsTimerRunning(true);
       localStorage.setItem('foamPro_crewStartTime', now);
-      if (selectedJobId) localStorage.setItem('foamPro_crewActiveJob', selectedJobId);
+      if (selectedJobId) {
+          localStorage.setItem('foamPro_crewActiveJob', selectedJobId);
+          void startJob(selectedJobId);
+      }
   };
 
   const handleStopTimer = async (isCompletion: boolean) => {
@@ -111,18 +128,10 @@ export const CrewDashboard: React.FC<CrewDashboardProps> = ({ state, onLogout, s
           const endTime = new Date().toISOString();
           setIsSyncingTime(true);
           
-          // Log to backend
-          if (selectedJob.workOrderSheetUrl) {
-            let user = "Crew";
-            try {
-                const s = localStorage.getItem('foamProSession');
-                if (s) user = JSON.parse(s).username;
-            } catch(e) {
-                console.warn("Could not retrieve session user for timer log");
-            }
-            
-            await logCrewTime(selectedJob.workOrderSheetUrl, jobStartTime, endTime, user);
-          }
+          const activeSession = session || getActiveSession();
+          const activeUser = activeSession?.username || "Crew";
+          const woRef = selectedJob.workOrderSheetUrl || selectedJob.id;
+          await logCrewTime(woRef, jobStartTime, endTime, activeUser);
 
           const sessionDurationHours = (new Date(endTime).getTime() - new Date(jobStartTime).getTime()) / (1000 * 60 * 60);
 
@@ -135,7 +144,6 @@ export const CrewDashboard: React.FC<CrewDashboardProps> = ({ state, onLogout, s
           
           if (isCompletion) {
               const estLabor = selectedJob.expenses?.manHours || 0;
-              // Safe access to materials and inventory
               const estInventory = selectedJob.materials?.inventory ? [...selectedJob.materials.inventory] : [];
               const ocSets = selectedJob.materials?.openCellSets || 0;
               const ccSets = selectedJob.materials?.closedCellSets || 0;
@@ -152,7 +160,7 @@ export const CrewDashboard: React.FC<CrewDashboardProps> = ({ state, onLogout, s
               setShowCompletionModal(true);
           }
       } catch (e: any) {
-          alert(`Error updating timer: ${e.message}`);
+          setBanner({ type: 'error', message: `Error updating timer: ${e.message || 'Unknown error'}` });
       } finally {
           setIsSyncingTime(false);
       }
@@ -163,41 +171,35 @@ export const CrewDashboard: React.FC<CrewDashboardProps> = ({ state, onLogout, s
       setIsCompleting(true);
       
       try {
-        const sessionStr = localStorage.getItem('foamProSession');
-        if (!sessionStr) throw new Error("Session expired. Please log out and back in.");
-        
-        const session = JSON.parse(sessionStr);
-        if (!session.spreadsheetId) throw new Error("Invalid session data. Please log out and back in.");
+        const activeSession = session || getActiveSession();
+        if (!activeSession?.spreadsheetId) {
+            throw new Error("Session expired. Please sign out and back in.");
+        }
 
         const finalData = {
             ...actuals,
             completionDate: new Date().toISOString(),
-            completedBy: session.username || "Crew"
+            completedBy: activeSession.username || "Crew"
         };
 
-        const success = await completeJob(selectedJob.id, finalData, session.spreadsheetId);
+        const success = await completeJob(selectedJob.id, finalData, activeSession.spreadsheetId);
         
         if (success) {
             setShowCompletionModal(false);
             setSelectedJobId(null);
-            
-            // Sync DOWN to get the latest status from server (Completed)
-            // This prevents local "In Progress" state from overwriting the server
-            setTimeout(async () => {
-                try {
-                    await onSync(); // This calls forceRefresh (Sync Down)
-                    alert("Job Completed Successfully!");
-                } catch(e) {
-                    console.error("Sync failed after completion", e);
-                    window.location.reload();
-                }
-            }, 1000);
+            setBanner({ type: 'success', message: 'Job Completed & Synced to Convex!' });
+            setTimeout(() => setBanner(null), 4000);
+            try {
+                await onSync();
+            } catch (e) {
+                console.error("Sync failed after completion", e);
+            }
         } else {
-            alert("Error syncing completion. Please check your internet connection.");
+            setBanner({ type: 'error', message: 'Error syncing completion. Please check your internet connection.' });
         }
       } catch (error: any) {
          console.error("Completion Error:", error);
-         alert(`An error occurred: ${error.message || "Unknown error"}`);
+         setBanner({ type: 'error', message: error.message || "Unknown completion error" });
       } finally {
          setIsCompleting(false);
       }
@@ -313,32 +315,43 @@ export const CrewDashboard: React.FC<CrewDashboardProps> = ({ state, onLogout, s
                     </div>
                 )}
 
+                {banner && (
+                    <div className={`p-4 rounded-xl border text-sm font-bold flex items-center justify-between ${banner.type === 'success' ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-red-50 border-red-200 text-red-700'}`}>
+                        <span>{banner.message}</span>
+                        <button type="button" onClick={() => setBanner(null)} className="text-xs uppercase tracking-wider opacity-70 hover:opacity-100">Dismiss</button>
+                    </div>
+                )}
+
                 {/* Primary Actions */}
                 <div className="grid grid-cols-2 gap-4">
                     <a 
                         href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(selectedJob.customer.address + ' ' + selectedJob.customer.zip)}`} 
                         target="_blank" 
-                        rel="noreferrer" 
+                        rel="noopener noreferrer" 
                         className="bg-white active:bg-slate-50 text-slate-900 border border-slate-200 p-4 rounded-2xl shadow-sm flex flex-col items-center justify-center gap-2 transition-transform active:scale-95"
                     >
                         <MapPin className="w-6 h-6 text-brand" /> 
                         <span className="font-bold text-sm uppercase tracking-wide">GPS Map</span>
                     </a>
-                    {selectedJob.workOrderSheetUrl ? (
+                    {isSafeHttpsUrl(selectedJob.workOrderSheetUrl) ? (
                          <a 
                             href={selectedJob.workOrderSheetUrl} 
                             target="_blank" 
-                            rel="noreferrer" 
+                            rel="noopener noreferrer" 
                             className="bg-white active:bg-slate-50 text-slate-900 border border-slate-200 p-4 rounded-2xl shadow-sm flex flex-col items-center justify-center gap-2 transition-transform active:scale-95"
                         >
                              <FileText className="w-6 h-6 text-emerald-600" /> 
-                             <span className="font-bold text-sm uppercase tracking-wide">View Sheet</span>
+                             <span className="font-bold text-sm uppercase tracking-wide">Work Order</span>
                          </a>
                     ) : (
-                         <div className="bg-slate-100 text-slate-400 p-4 rounded-2xl flex flex-col items-center justify-center gap-2 border border-slate-200">
-                             <FileText className="w-6 h-6" /> 
-                             <span className="font-bold text-sm uppercase tracking-wide">No Sheet</span>
-                         </div>
+                         <button
+                            type="button"
+                            onClick={() => generateWorkOrderPDF(state, selectedJob)}
+                            className="bg-white active:bg-slate-50 text-slate-900 border border-slate-200 p-4 rounded-2xl shadow-sm flex flex-col items-center justify-center gap-2 transition-transform active:scale-95"
+                         >
+                             <FileText className="w-6 h-6 text-emerald-600" /> 
+                             <span className="font-bold text-sm uppercase tracking-wide">Work Order PDF</span>
+                         </button>
                     )}
                 </div>
 

@@ -311,8 +311,10 @@ export interface CalculatorState {
 export interface UserSession {
   username: string;
   companyName: string;
+  email?: string;
   spreadsheetId: string;
   folderId?: string;
   token?: string;
-  role: 'admin' | 'crew'; 
+  role: 'admin' | 'crew';
+  authProvider?: 'workos' | 'local';
 }

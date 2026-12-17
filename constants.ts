@@ -1,8 +1,9 @@
+// Convex Deployment Endpoints for RFE Foam Pro
 
-// Web App URLs from Google Apps Script Deployments
+export const CONVEX_URL: string =
+  (import.meta as any).env?.VITE_CONVEX_URL ||
+  'https://flippant-dachshund-246.convex.cloud';
 
-// Script 1: Authentication (Login, Signup, Master DB)
-export const AUTH_API_URL: string = 'https://script.google.com/macros/s/AKfycbxRhEuPdP4vgLWN33GQju-IWwlO5VItg7rEEMOWqAKIbRLei1MVldtc-W4t3NUaNS0a/exec';
-
-// Script 2: Data Operations (Sync, Estimates, Inventory)
-export const DATA_API_URL: string = 'https://script.google.com/macros/s/AKfycbwFz_xv8-XMM3V9jYRz0g8peIMXpr9ZS5n4lqLx97Erdw8PYcbuYjQOqvqrKu0T1ysB/exec';
+export const CONVEX_SITE_URL: string =
+  (import.meta as any).env?.VITE_CONVEX_SITE_URL ||
+  'https://flippant-dachshund-246.convex.site';
