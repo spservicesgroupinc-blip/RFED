@@ -1,3 +1,4 @@
+import { CustomerDialog } from './CustomerDialog';
 
 import React from 'react';
 import { 
@@ -5,18 +6,13 @@ import {
   Box, 
   Save, 
   CheckCircle2, 
-  Receipt, 
   DollarSign,
   Plus,
   Trash2,
   HardHat,
   ArrowRight,
   Calculator as CalculatorIcon,
-  ClipboardList,
-  Calendar,
-  Pencil,
   Wrench,
-  FileCheck
 } from 'lucide-react';
 import { 
   CalculatorState, 
@@ -45,7 +41,8 @@ interface CalculatorProps {
   onStageWorkOrder: () => void;
   onStageInvoice: () => void;
   onStageEstimate: () => void; // New Handler
-  onAddNewCustomer: () => void;
+  onBack: () => void;
+  onAddNewCustomer: (customer: CalculatorState['customerProfile']) => void;
   onMarkPaid?: (id: string) => void; 
   onCreateWarehouseItem?: (name: string, unit: string, cost: number) => void;
 }
@@ -65,6 +62,7 @@ export const Calculator: React.FC<CalculatorProps> = ({
   onStageWorkOrder,
   onStageInvoice,
   onStageEstimate,
+  onBack,
   onAddNewCustomer,
   onMarkPaid,
   onCreateWarehouseItem
@@ -138,19 +136,20 @@ export const Calculator: React.FC<CalculatorProps> = ({
       }
   };
 
-  const getNextStep = () => {
-      if (currentStatus === 'Draft') return { label: 'Review estimate', icon: FileCheck, action: onStageEstimate, style: 'bg-brand text-white shadow-red-200' };
-      if (currentStatus === 'Work Order' && !activeScheduledDate) return { label: 'Schedule job', icon: Calendar, action: onStageWorkOrder, style: 'bg-amber-500 text-white shadow-amber-200' };
-      if (currentStatus === 'Work Order' && activeScheduledDate) return { label: 'Generate invoice', icon: Receipt, action: onStageInvoice, style: 'bg-emerald-600 text-white shadow-emerald-200' };
-      if (currentStatus === 'Invoiced') return { label: 'Record payment', icon: CheckCircle2, action: onStageInvoice, style: 'bg-slate-900 text-white shadow-slate-200' };
-      return null;
-  };
-
-  const nextStep = getNextStep();
+  const [addingCustomer, setAddingCustomer] = React.useState(false);
+  const needsSchedule = currentStatus === 'Work Order' && !activeScheduledDate && !isJobCompleted;
+  const nextStep = currentStatus === 'Draft'
+    ? { label: 'Review estimate', action: onStageEstimate }
+    : needsSchedule
+      ? { label: 'Schedule job', action: onStageWorkOrder }
+      : currentStatus === 'Paid'
+        ? null
+        : { label: currentStatus === 'Invoiced' ? 'Manage invoice' : 'Review invoice', action: onStageInvoice };
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6 animate-in fade-in zoom-in duration-200 pb-24">
+    <div className="estimate-form max-w-5xl mx-auto space-y-6">
        
+       {addingCustomer && <CustomerDialog onSave={onAddNewCustomer} onClose={() => setAddingCustomer(false)} />}
        {/* Workflow Stepper */}
        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
           <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4">
@@ -159,7 +158,6 @@ export const Calculator: React.FC<CalculatorProps> = ({
                     <CalculatorIcon className="w-6 h-6 text-brand" /> 
                     {editingEstimateId ? 'Job manager' : 'New estimate'}
                 </h2>
-                <p className="text-slate-500 font-medium text-sm">Check the job stage and customer details.</p>
               </div>
               <div className="text-right hidden md:block">
                   <span className="text-[10px] font-black uppercase tracking-widest text-slate-400 block mb-1">Current status</span>
@@ -176,16 +174,6 @@ export const Calculator: React.FC<CalculatorProps> = ({
           <div className="mb-8 md:px-8">
               <JobProgress status={currentStatus} scheduledDate={activeScheduledDate} />
               
-              {nextStep && (
-                  <div className="mt-6 flex justify-center animate-in slide-in-from-top-2 duration-500">
-                      <button 
-                          onClick={nextStep.action}
-                          className={`flex items-center gap-2 px-8 py-3 rounded-full font-black text-xs uppercase tracking-widest shadow-lg transition-all transform hover:scale-105 active:scale-95 ${nextStep.style} hover:opacity-90`}
-                      >
-                          {nextStep.label} <ArrowRight className="w-4 h-4" />
-                      </button>
-                  </div>
-              )}
           </div>
 
           <div className="flex flex-col md:flex-row gap-4 border-t border-slate-100 pt-6">
@@ -194,7 +182,7 @@ export const Calculator: React.FC<CalculatorProps> = ({
                  <div className="flex gap-2">
                      <select 
                         className="flex-1 bg-slate-50 border border-slate-200 text-slate-900 text-sm rounded-xl p-3 font-bold outline-none focus:ring-2 focus:ring-brand"
-                        value={state.customerProfile.id || 'new'}
+                        aria-label="Customer or lead" value={state.customerProfile.id || 'new'}
                         onChange={onCustomerSelect}
                      >
                         <option value="new">Choose a customer</option>
@@ -203,7 +191,7 @@ export const Calculator: React.FC<CalculatorProps> = ({
                         ))}
                      </select>
                      {(!state.customerProfile.id || state.customerProfile.id === 'new') && (
-                         <button aria-label="Add customer" onClick={onAddNewCustomer} className="bg-slate-900 text-white p-3 rounded-xl hover:bg-slate-800 transition-colors">
+                         <button aria-label="Add customer" onClick={() => setAddingCustomer(true)} className="bg-slate-900 text-white p-3 rounded-xl hover:bg-slate-800 transition-colors">
                             <Plus className="w-5 h-5" />
                          </button>
                      )}
@@ -212,7 +200,7 @@ export const Calculator: React.FC<CalculatorProps> = ({
               <div className="flex-1">
                   <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 ml-1">Calculation mode</label>
                   <select 
-                    value={state.mode}
+                    aria-label="Calculation mode" value={state.mode}
                     onChange={(e) => onInputChange('mode', e.target.value)}
                     className="w-full bg-slate-50 border border-slate-200 text-slate-900 text-sm rounded-xl p-3 font-bold outline-none focus:ring-2 focus:ring-brand"
                   >
@@ -250,17 +238,14 @@ export const Calculator: React.FC<CalculatorProps> = ({
                           </div>
                       </div>
 
-                      <button onClick={onStageInvoice} className="bg-emerald-600 text-white px-6 py-3 rounded-xl font-bold text-xs uppercase tracking-widest hover:bg-emerald-700 shadow-lg shadow-emerald-200 flex items-center gap-2">
-                          <ClipboardList className="w-4 h-4" /> Review Actuals & Create Invoice
-                      </button>
                   </div>
               </div>
           </div>
        )}
 
-       {/* RESULTS CARD */}
-       <div className="estimate-summary bg-brand-black text-white p-6 md:p-8 rounded-3xl shadow-xl space-y-6">
-           <div className="grid grid-cols-2 md:grid-cols-4 gap-8">
+       <details className="estimate-summary bg-brand-black text-white p-4 sm:p-6 rounded-3xl">
+           <summary>Estimate breakdown <strong>${Math.round(results.totalCost).toLocaleString()}</strong></summary>
+           <div className="grid grid-cols-1 md:grid-cols-4 gap-4 my-6">
                <div>
                    <div className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Total spray area</div>
                    <div className="text-3xl font-black">{Math.round(results.totalWallArea + results.totalRoofArea).toLocaleString()} <span className="text-sm text-slate-500 font-bold">sqft</span></div>
@@ -332,7 +317,7 @@ export const Calculator: React.FC<CalculatorProps> = ({
                     </div>
                </div>
            </div>
-       </div>
+       </details>
 
        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
            
@@ -393,7 +378,7 @@ export const Calculator: React.FC<CalculatorProps> = ({
                                 id="gables" 
                                 checked={state.includeGables} 
                                 onChange={(e) => onInputChange('includeGables', e.target.checked)}
-                                className="w-5 h-5 text-brand rounded focus:ring-brand border-slate-300"
+                                className="estimate-checkbox"
                             />
                             <label htmlFor="gables" className="text-sm font-bold text-slate-700">Include Gable Ends?</label>
                        </div>
@@ -406,7 +391,7 @@ export const Calculator: React.FC<CalculatorProps> = ({
                             id="metalSurface" 
                             checked={state.isMetalSurface || false} 
                             onChange={(e) => onInputChange('isMetalSurface', e.target.checked)}
-                            className="w-5 h-5 text-brand rounded focus:ring-brand border-slate-300"
+                            className="estimate-checkbox"
                         />
                         <label htmlFor="metalSurface" className="text-sm font-bold text-slate-700 flex items-center gap-1">
                             Metal Surface? 
@@ -437,7 +422,7 @@ export const Calculator: React.FC<CalculatorProps> = ({
                    
                    <div className="space-y-2">
                        {state.additionalAreas && state.additionalAreas.map((area, index) => (
-                           <div key={index} className="flex gap-2 items-center bg-slate-50 p-1.5 rounded-xl border border-slate-100">
+                           <div key={index} className="estimate-extra flex gap-2 items-center bg-slate-50 p-1.5 rounded-xl border border-slate-100">
                                <select 
                                    value={area.type}
                                    onChange={(e) => updateArea(index, 'type', e.target.value as AreaType)}
@@ -469,7 +454,7 @@ export const Calculator: React.FC<CalculatorProps> = ({
                                    {Math.round((area.length || 0) * (area.width || 0))} sqft
                                </div>
 
-                               <button onClick={() => removeArea(index)} className="p-1.5 text-slate-300 hover:text-red-500 transition-colors">
+                               <button aria-label="Remove area" onClick={() => removeArea(index)} className="p-1.5 text-slate-300 hover:text-red-500 transition-colors">
                                    <Trash2 className="w-3 h-3" />
                                </button>
                            </div>
@@ -623,7 +608,7 @@ export const Calculator: React.FC<CalculatorProps> = ({
                             <div className="text-center py-6 text-slate-300 text-xs italic border-2 border-dashed border-slate-100 rounded-xl">No extra inventory items added.</div>
                         ) : (
                             state.inventory.map(item => (
-                                <div key={item.id} className="bg-slate-50 p-3 rounded-xl border border-slate-100">
+                                <div key={item.id} className="estimate-extra bg-slate-50 p-3 rounded-xl border border-slate-100">
                                     <div className="flex flex-col gap-2">
                                         <div className="flex gap-2 items-center">
                                             <div className="flex-1">
@@ -648,7 +633,7 @@ export const Calculator: React.FC<CalculatorProps> = ({
                                                  <label className="text-[9px] font-black uppercase text-slate-400 mb-1 block">Cost ($)</label>
                                                  <input type="number" placeholder="0.00" value={item.unitCost || ''} onChange={(e) => onInventoryUpdate(item.id, 'unitCost', parseFloat(e.target.value))} className="w-full bg-white border border-slate-200 rounded-lg p-2 text-xs font-bold text-center" />
                                             </div>
-                                            <button onClick={() => onRemoveInventory(item.id)} className="mt-4 p-2 text-slate-300 hover:text-red-500 hover:bg-red-50 rounded-lg"><Trash2 className="w-4 h-4" /></button>
+                                            <button aria-label="Remove inventory item" onClick={() => onRemoveInventory(item.id)} className="mt-4 p-2 text-slate-300 hover:text-red-500 hover:bg-red-50 rounded-lg"><Trash2 className="w-4 h-4" /></button>
                                         </div>
                                         <input 
                                             type="text" 
@@ -695,7 +680,7 @@ export const Calculator: React.FC<CalculatorProps> = ({
                             state.jobEquipment.map(tool => (
                                 <div key={tool.id} className="flex justify-between items-center p-3 bg-slate-50 rounded-xl border border-slate-100">
                                     <span className="font-bold text-slate-700 text-sm">{tool.name}</span>
-                                    <button onClick={() => removeEquipmentFromJob(tool.id)} className="text-slate-300 hover:text-red-500">
+                                    <button aria-label="Remove equipment" onClick={() => removeEquipmentFromJob(tool.id)} className="text-slate-300 hover:text-red-500">
                                         <Trash2 className="w-4 h-4" />
                                     </button>
                                 </div>
@@ -723,62 +708,22 @@ export const Calculator: React.FC<CalculatorProps> = ({
 
            </div>
            
-           {/* ACTION BAR - WORKFLOW LOGIC */}
-           <div className="md:col-span-2 flex flex-col md:flex-row gap-4 pt-6 border-t border-slate-200 pb-12">
-               <button onClick={() => onSaveEstimate()} className="flex-1 bg-slate-900 hover:bg-slate-800 text-white p-4 rounded-xl font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2 shadow-lg">
-                   <Save className="w-4 h-4" /> Save / Update
-               </button>
-               
-               {/* NEW: Review & finalize estimate Button */}
+           <div className="md:col-span-2 flex flex-wrap gap-4">
+               <button onClick={() => onSaveEstimate()} className="secondary"><Save size={18} /> Save changes</button>
                {currentStatus === 'Draft' && (
-                   <button 
-                       onClick={onStageEstimate}
-                       className="flex-1 bg-white border-2 border-slate-200 hover:border-slate-300 text-slate-600 hover:text-slate-800 p-4 rounded-xl font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2 transition-all"
-                   >
-                       <FileCheck className="w-4 h-4" /> Review & finalize estimate
+                   <button onClick={onStageWorkOrder} className="secondary"><HardHat size={18} /> Create work order</button>
+               )}
+               {currentStatus === 'Work Order' && (
+                   <button onClick={needsSchedule ? onStageInvoice : onStageWorkOrder} className="secondary">
+                     {needsSchedule ? 'Review invoice' : 'Edit work order'}
                    </button>
                )}
-
-               {/* Conditional Workflow Buttons */}
-               
-               {/* If Paid, show status */}
-               {currentStatus === 'Paid' ? (
-                   <div className="flex-1 bg-emerald-100 text-emerald-700 p-4 rounded-xl font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2 border border-emerald-200">
-                       <CheckCircle2 className="w-4 h-4" /> Paid in Full
-                   </div>
-               ) : currentStatus === 'Invoiced' ? (
-                   // If Invoiced, show View Invoice button instead of "Mark Paid" (Moved to InvoiceStage)
-                   <button 
-                       onClick={onStageInvoice}
-                       className="flex-1 bg-sky-600 hover:bg-sky-700 text-white p-4 rounded-xl font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2 shadow-lg shadow-sky-200"
-                   >
-                       <Receipt className="w-4 h-4" /> View / Manage Invoice
-                   </button>
-               ) : currentStatus === 'Work Order' ? (
-                   // Work Order Status: Split into "Schedule" or "Invoice" based on progress
-                   <div className="flex-1 flex gap-2">
-                       {/* If already scheduled, prioritize Invoice. If not, prioritize Scheduling */}
-                       {!activeScheduledDate ? (
-                           <button onClick={onStageWorkOrder} className="flex-1 bg-amber-500 hover:bg-amber-600 text-white p-4 rounded-xl font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2 shadow-lg shadow-amber-200">
-                               <Calendar className="w-4 h-4" /> Schedule job
-                           </button>
-                       ) : (
-                           <button onClick={onStageWorkOrder} className="flex-1 bg-white border-2 border-slate-100 hover:bg-slate-50 text-slate-500 p-4 rounded-xl font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2">
-                               <Pencil className="w-4 h-4" /> Edit Work Order
-                           </button>
-                       )}
-                       
-                       <button onClick={onStageInvoice} className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white p-4 rounded-xl font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2 shadow-lg shadow-emerald-200">
-                           <ClipboardList className="w-4 h-4" /> Finalize & invoice
-                       </button>
-                   </div>
-               ) : (
-                   // Default: Move to Sold/Work Order
-                   <button onClick={onStageWorkOrder} className="flex-1 bg-brand hover:bg-brand-hover text-white p-4 rounded-xl font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2 shadow-lg shadow-red-200">
-                       <HardHat className="w-4 h-4" /> Sold / Work Order <ArrowRight className="w-4 h-4"/>
-                   </button>
-               )}
+               {currentStatus === 'Paid' && <span>Paid in full</span>}
            </div>
+       </div>
+       <div className="task-actions">
+          <button onClick={onBack}>Back to jobs</button>
+          {nextStep && <button onClick={nextStep.action} className="primary">{nextStep.label}</button>}
        </div>
     </div>
   );

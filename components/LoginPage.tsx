@@ -283,7 +283,7 @@ const LoginPage: React.FC<LoginPageProps> = ({
 
   return (
     <>
-      <ShopHeader onBack={onBack} />
+      <ShopHeader />
       <main className="auth-wrap">
         <div className="auth-panel">
         <h1 className="app-kicker">RFE Foam Pro</h1>
@@ -425,7 +425,7 @@ const LoginPage: React.FC<LoginPageProps> = ({
                   <Mail className="absolute left-3.5 top-4 w-5 h-5 text-slate-400 pointer-events-none" />
                   <input id="email" type={isSignup ? 'email' : 'text'}
                     inputMode="email"
-                    autoComplete="email"
+                    autoComplete={isSignup ? "email" : "username"}
                     required
                     className="w-full pl-11 pr-4"
                     placeholder="you@company.com"
@@ -486,7 +486,7 @@ const LoginPage: React.FC<LoginPageProps> = ({
                   <KeyRound className="absolute left-3.5 top-4 w-5 h-5 text-slate-400 pointer-events-none" />
                   <input id="crew-pin" type="password"
                     inputMode="numeric"
-                    autoComplete="one-time-code"
+                    autoComplete="current-password"
                     required
                     className="w-full pl-11 pr-4"
                     placeholder="Enter PIN"
@@ -520,10 +520,11 @@ const LoginPage: React.FC<LoginPageProps> = ({
                 </>
               )}
             </button>
+            <button type="button" className="w-full font-semibold text-slate-600" onClick={onBack} disabled={busy}>Back</button>
           </form>
 
           {activeTab === 'admin' && (
-            <div className="mt-6 text-center">
+            <div className="mt-2 text-center">
               <button
                 type="button"
                 onClick={() => {
@@ -540,7 +541,7 @@ const LoginPage: React.FC<LoginPageProps> = ({
           )}
 
           {activeTab === 'crew' && (
-            <div className="mt-6 text-center text-xs text-slate-500">
+            <div className="mt-2 text-center text-xs text-slate-500">
               Contact your administrator if you don&apos;t have the Company ID or
               Crew PIN.
             </div>

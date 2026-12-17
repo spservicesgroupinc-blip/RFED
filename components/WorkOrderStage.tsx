@@ -1,7 +1,6 @@
 
 import React, { useState, useEffect } from 'react';
 import { 
-  ArrowLeft, 
   Calendar, 
   User, 
   MapPin, 
@@ -103,15 +102,12 @@ export const WorkOrderStage: React.FC<WorkOrderStageProps> = ({
   };
 
   return (
-    <div className="max-w-6xl mx-auto animate-in fade-in slide-in-from-bottom-4 duration-300 pb-20">
+    <div className="max-w-6xl mx-auto animate-in fade-in slide-in-from-bottom-4 duration-300">
       
       {/* Header */}
       <div className="flex items-center gap-4 mb-6">
-        <button onClick={onCancel} className="p-2 hover:bg-slate-200 rounded-full transition-colors">
-          <ArrowLeft className="w-6 h-6 text-slate-500" />
-        </button>
         <div>
-           <h1 className="text-2xl font-black text-slate-900 uppercase tracking-tight">Finalize Work Order</h1>
+           <h1 className="text-2xl font-black text-slate-900 uppercase tracking-tight">Review work order</h1>
            <p className="text-slate-500 text-sm font-medium">Review details, customize scope text, and schedule crew.</p>
         </div>
       </div>
@@ -124,10 +120,10 @@ export const WorkOrderStage: React.FC<WorkOrderStageProps> = ({
             {/* Scheduling Card */}
             <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
                 <h2 className="flex items-center gap-2 text-sm font-black text-brand uppercase tracking-widest mb-4">
-                   <Calendar className="w-5 h-5" /> Job Scheduling
+                   <Calendar className="w-5 h-5" /> Schedule
                 </h2>
                 <div>
-                   <label className="block text-xs font-bold text-slate-500 uppercase mb-2">Scheduled Installation Date</label>
+                   <label className="block text-xs font-bold text-slate-500 uppercase mb-2">Installation date</label>
                    <input 
                       type="date" 
                       className="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800 outline-none focus:ring-2 focus:ring-brand"
@@ -137,13 +133,13 @@ export const WorkOrderStage: React.FC<WorkOrderStageProps> = ({
                 </div>
             </div>
 
-            {/* Crew Instructions Card */}
+            {/* Crew instructions Card */}
             <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
                 <h2 className="flex items-center gap-2 text-sm font-black text-brand uppercase tracking-widest mb-4">
                    <FileText className="w-5 h-5" /> Crew Instructions
                 </h2>
                 <div>
-                   <label className="block text-xs font-bold text-slate-500 uppercase mb-2">Job Notes / Gate Codes / Hazards</label>
+                   <label className="block text-xs font-bold text-slate-500 uppercase mb-2">Job notes, gate codes and hazards</label>
                    <textarea 
                       className="w-full h-24 p-4 bg-slate-50 border border-slate-200 rounded-xl font-medium text-slate-700 outline-none focus:ring-2 focus:ring-brand resize-none"
                       placeholder="Enter specific details for the crew here..."
@@ -157,32 +153,32 @@ export const WorkOrderStage: React.FC<WorkOrderStageProps> = ({
             <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
                 <div className="flex justify-between items-center mb-4">
                     <h2 className="text-sm font-black text-brand uppercase tracking-widest flex items-center gap-2">
-                        <Wrench className="w-5 h-5" /> Job Scope & Load List (Editable)
+                        <Wrench className="w-5 h-5" /> Work scope
                     </h2>
                     <button onClick={addLine} className="text-xs bg-red-50 hover:bg-red-100 text-brand font-bold px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1">
-                        <Plus className="w-3 h-3"/> Add Item
+                        <Plus className="w-3 h-3"/> Add item
                     </button>
                 </div>
 
                 <div className="space-y-4">
                     {lines.map((line, idx) => (
-                        <div key={idx} className="p-4 bg-slate-50 rounded-xl border border-slate-200 group hover:border-red-200 transition-colors">
+                        <div key={idx} className="line-editor p-4 bg-slate-50 rounded-xl border border-slate-200 group hover:border-red-200 transition-colors">
                             <div className="flex justify-between items-start mb-2">
                                 <input 
                                     type="text" 
                                     className="bg-transparent font-bold text-slate-800 text-sm w-full outline-none placeholder-slate-400"
-                                    value={line.item}
+                                    aria-label={`Line ${idx + 1} name`} value={line.item}
                                     onChange={(e) => updateLine(idx, 'item', e.target.value)}
                                     placeholder="Item / Task Name"
                                 />
-                                <button onClick={() => removeLine(idx)} className="text-slate-300 hover:text-red-500 transition-colors p-1 -mt-1 -mr-1">
+                                <button aria-label={`Remove line ${idx + 1}`} onClick={() => removeLine(idx)} className="text-slate-300 hover:text-red-500 transition-colors p-1 -mt-1 -mr-1">
                                     <Trash2 className="w-4 h-4"/>
                                 </button>
                             </div>
                             
                             <textarea 
                                 className="w-full bg-white border border-slate-200 rounded-lg p-2 text-xs text-slate-600 mb-3 outline-none focus:border-brand resize-none h-16 font-medium"
-                                value={line.description}
+                                aria-label={`Line ${idx + 1} description`} value={line.description}
                                 onChange={(e) => updateLine(idx, 'description', e.target.value)}
                                 placeholder="Instructions for crew..."
                             />
@@ -192,7 +188,7 @@ export const WorkOrderStage: React.FC<WorkOrderStageProps> = ({
                                 <input 
                                     type="text" 
                                     className="w-full bg-white border border-slate-200 rounded-lg p-2 text-xs font-bold text-slate-700 outline-none focus:border-brand"
-                                    value={line.qty}
+                                    aria-label={`Line ${idx + 1} quantity`} value={line.qty}
                                     onChange={(e) => updateLine(idx, 'qty', e.target.value)}
                                 />
                             </div>
@@ -225,32 +221,13 @@ export const WorkOrderStage: React.FC<WorkOrderStageProps> = ({
                 </div>
             </div>
 
-            <button 
-                onClick={handleConfirm}
-                disabled={isProcessing}
-                className="w-full bg-brand hover:bg-brand-hover text-white font-black py-4 rounded-xl shadow-lg shadow-red-200 transition-all active:scale-95 flex items-center justify-center gap-2 uppercase text-xs tracking-widest disabled:opacity-70 disabled:cursor-not-allowed"
-            >
-                {isProcessing ? (
-                    <>
-                        <Loader2 className="w-5 h-5 animate-spin" />
-                        Generating...
-                    </>
-                ) : (
-                    <>
-                        <HardHat className="w-5 h-5" /> Generate Work Order
-                    </>
-                )}
-            </button>
-
-            <button 
-                onClick={onCancel}
-                disabled={isProcessing}
-                className="w-full bg-white hover:bg-slate-50 text-slate-500 font-bold py-3 rounded-xl border border-slate-200 transition-all active:scale-95 uppercase text-xs tracking-widest"
-            >
-                Continue Editing
-            </button>
         </div>
-
+      </div>
+      <div className="task-actions">
+        <button onClick={onCancel} disabled={isProcessing} aria-label="Back to estimate">Back</button>
+        <button onClick={handleConfirm} disabled={isProcessing} className="primary">
+          {isProcessing ? <><Loader2 size={18} className="animate-spin" /> Generating…</> : <><HardHat size={18} /> Generate work order</>}
+        </button>
       </div>
     </div>
   );

@@ -377,7 +377,11 @@ const SprayFoamCalculator: React.FC = () => {
                 onStageWorkOrder={handleStageWorkOrder}
                 onStageInvoice={handleStageInvoice}
                 onStageEstimate={handleStageEstimate} // Pass new handler
-                onAddNewCustomer={() => { dispatch({ type: 'SET_VIEW', payload: 'customers' }); setAutoTriggerCustomerModal(true); }}
+                onBack={() => dispatch({ type: 'SET_VIEW', payload: 'dashboard' })}
+                onAddNewCustomer={customer => {
+                    saveCustomer(customer);
+                    handleInputChange('customerProfile', customer);
+                }}
                 onMarkPaid={handleMarkPaid}
                 onCreateWarehouseItem={handleCreateWarehouseItem}
             />

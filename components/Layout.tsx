@@ -61,7 +61,7 @@ export const Layout: React.FC<LayoutProps> = ({
   }
 
   return (
-    <div className="workspace">
+    <div className="workspace" data-view={view}>
       <header className="shop-header">
         <div className="site-width">
           <button onClick={() => setView('dashboard')} aria-label="Go to jobs"><BrandLogo /></button>
