@@ -271,6 +271,12 @@ export const EstimateWizard: React.FC<EstimateWizardProps> = ({
       }
 
       onOpenSavedDetail(confirmedRecord);
+    } catch (err: any) {
+      flushLocalDraft();
+      setSaveNotice('offline_retry');
+      setSaveError(
+        err?.message || 'Something went wrong while saving. Your draft is safe on this device.'
+      );
     } finally {
       setIsSaving(false);
     }
@@ -723,7 +729,7 @@ export const EstimateWizard: React.FC<EstimateWizardProps> = ({
       <MaterialsSheet
         open={activeSheet === 'materials'}
         selectedItems={draft.inventory}
-        warehouseItems={[...companyState.warehouse.items, ...pendingNewWarehouseItems]}
+        warehouseItems={[...(companyState.warehouse?.items || []), ...pendingNewWarehouseItems]}
         onClose={() => setActiveSheet(null)}
         onApply={(items, newWarehouseItems) => {
           setInventory(items);

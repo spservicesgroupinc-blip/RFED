@@ -9,6 +9,7 @@ import {
 import type { CalculatorState, UserSession } from '../types';
 
 function mergeCloudState(cloudData: Partial<CalculatorState>): CalculatorState {
+  const incomingWarehouse = cloudData.warehouse;
   return {
     ...DEFAULT_STATE,
     ...cloudData,
@@ -18,7 +19,10 @@ function mergeCloudState(cloudData: Partial<CalculatorState>): CalculatorState {
     },
     warehouse: {
       ...DEFAULT_STATE.warehouse,
-      ...(cloudData.warehouse || {}),
+      ...(incomingWarehouse || {}),
+      items: Array.isArray(incomingWarehouse?.items)
+        ? incomingWarehouse.items
+        : DEFAULT_STATE.warehouse.items,
     },
     costs: { ...DEFAULT_STATE.costs, ...(cloudData.costs || {}) },
     yields: { ...DEFAULT_STATE.yields, ...(cloudData.yields || {}) },
@@ -27,6 +31,15 @@ function mergeCloudState(cloudData: Partial<CalculatorState>): CalculatorState {
       ...DEFAULT_STATE.lifetimeUsage,
       ...(cloudData.lifetimeUsage || {}),
     },
+    savedEstimates: Array.isArray(cloudData.savedEstimates)
+      ? cloudData.savedEstimates
+      : DEFAULT_STATE.savedEstimates,
+    customers: Array.isArray(cloudData.customers)
+      ? cloudData.customers
+      : DEFAULT_STATE.customers,
+    equipment: Array.isArray(cloudData.equipment)
+      ? cloudData.equipment
+      : DEFAULT_STATE.equipment,
   };
 }
 
@@ -69,7 +82,7 @@ export const useSync = () => {
         if (currentSession.current !== session) return false;
         revision.current = next.syncRevision;
         if (orderChange) {
-          const saved = { ...snapshot, warehouse: next.warehouse };
+          const saved = { ...snapshot, warehouse: next.warehouse ?? snapshot.warehouse };
           lastSyncedStateRef.current = JSON.stringify(saved);
           writeScopedCache(session, lastSyncedStateRef.current);
           dispatch({ type: 'UPDATE_DATA', payload: saved });
@@ -130,7 +143,10 @@ export const useSync = () => {
             return { ok: false, error: 'Session changed during save.' };
           }
           revision.current = next.syncRevision;
-          const saved: CalculatorState = { ...snapshot, warehouse: next.warehouse };
+          const saved: CalculatorState = {
+            ...snapshot,
+            warehouse: next.warehouse ?? snapshot.warehouse,
+          };
           const serialized = JSON.stringify(saved);
           lastSyncedStateRef.current = serialized;
           writeScopedCache(session, serialized);
@@ -218,7 +234,7 @@ export const useSync = () => {
 
         if (localSaved) {
           try {
-            const localState = JSON.parse(localSaved);
+            const localState = mergeCloudState(JSON.parse(localSaved));
             dispatch({ type: 'LOAD_DATA', payload: localState });
             dispatch({ type: 'SET_INITIALIZED', payload: true });
             dispatch({ type: 'SET_SYNC_STATUS', payload: 'error' });

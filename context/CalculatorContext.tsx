@@ -166,9 +166,32 @@ const calculatorReducer = (state: ContextState, action: Action): ContextState =>
     case 'SET_TRIAL_ACCESS':
       return { ...state, ui: { ...state.ui, hasTrialAccess: action.payload } };
     case 'LOAD_DATA':
-      return { ...state, appData: { ...state.appData, ...action.payload }, ui: { ...state.ui, isLoading: false } };
+      return {
+        ...state,
+        appData: {
+          ...state.appData,
+          ...action.payload,
+          warehouse: action.payload.warehouse ?? state.appData.warehouse,
+          companyProfile: action.payload.companyProfile ?? state.appData.companyProfile,
+          costs: action.payload.costs ?? state.appData.costs,
+          yields: action.payload.yields ?? state.appData.yields,
+          expenses: action.payload.expenses ?? state.appData.expenses,
+        },
+        ui: { ...state.ui, isLoading: false },
+      };
     case 'UPDATE_DATA':
-      return { ...state, appData: { ...state.appData, ...action.payload } };
+      return {
+        ...state,
+        appData: {
+          ...state.appData,
+          ...action.payload,
+          warehouse: action.payload.warehouse ?? state.appData.warehouse,
+          companyProfile: action.payload.companyProfile ?? state.appData.companyProfile,
+          costs: action.payload.costs ?? state.appData.costs,
+          yields: action.payload.yields ?? state.appData.yields,
+          expenses: action.payload.expenses ?? state.appData.expenses,
+        },
+      };
     case 'UPDATE_NESTED_DATA':
       return { 
         ...state, 

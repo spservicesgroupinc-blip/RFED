@@ -239,14 +239,18 @@ const SprayFoamCalculator: React.FC = () => {
           ? [...appData.customers, options.newCustomer]
           : appData.customers;
 
-      const existingWhIds = new Set(appData.warehouse.items.map((w) => w.id));
+      const currentWarehouseItems = appData.warehouse?.items || [];
+      const existingWhIds = new Set(currentWarehouseItems.map((w) => w.id));
       const addedWhItems = (options.newWarehouseItems || []).filter(
         (w) => !existingWhIds.has(w.id)
       );
       const updatedWarehouse =
         addedWhItems.length > 0
-          ? { ...appData.warehouse, items: [...appData.warehouse.items, ...addedWhItems] }
-          : appData.warehouse;
+          ? {
+              ...(appData.warehouse || DEFAULT_STATE.warehouse),
+              items: [...currentWarehouseItems, ...addedWhItems],
+            }
+          : appData.warehouse || DEFAULT_STATE.warehouse;
 
       const snapshot: CalculatorState = {
         ...appData,
@@ -636,7 +640,22 @@ const SprayFoamCalculator: React.FC = () => {
 
         {ui.view === 'estimate_detail' && ui.editingEstimateId && (() => {
             const detailRecord = appData.savedEstimates.find(e => e.id === ui.editingEstimateId);
-            if (!detailRecord) return null;
+            if (!detailRecord) {
+              return (
+                <div className="max-w-xl mx-auto py-12 px-4 text-center space-y-4">
+                  <p className="text-base font-semibold text-[#141211]">
+                    This estimate could not be opened right now.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => dispatch({ type: 'SET_VIEW', payload: 'dashboard' })}
+                    className="secondary min-h-[48px] px-5 mx-auto"
+                  >
+                    Back to jobs
+                  </button>
+                </div>
+              );
+            }
             return (
               <EstimateDetail 
                   record={detailRecord}

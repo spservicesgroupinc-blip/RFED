@@ -382,6 +382,10 @@ export const useEstimateDraft = ({
 
   const markSavedToCloud = useCallback(
     (savedRecord: EstimateRecord) => {
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
       clearEstimateDraft(session, draftRef.current.editingEstimateId);
       clearEstimateDraft(session, null);
       setDirty(false);

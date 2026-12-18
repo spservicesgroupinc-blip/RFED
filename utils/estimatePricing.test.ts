@@ -316,3 +316,57 @@ test('Reopening a saved estimate restores mode, dimensions, overrides and preser
   assert.deepEqual(resaved.materialCommitment, record.materialCommitment);
   assert.equal(resaved.totalValue, 2811);
 });
+
+test('buildDocumentPDF generates a valid PDF from a wizard EstimateRecord without crashing', async () => {
+  const { buildDocumentPDF } = await import('./pdfGenerator');
+  const draft = buildSyntheticDraft('level_pricing');
+  const summary = calculateEstimatePricing(draft, COMPANY_YIELDS, COMPANY_COSTS);
+  const record = buildEstimateRecordFromDraft(draft, summary, draft.customer);
+
+  const minimalState: any = {
+    mode: CalculationMode.BUILDING,
+    length: 40,
+    width: 30,
+    wallHeight: 10,
+    roofPitch: '0/12',
+    includeGables: false,
+    isMetalSurface: false,
+    wallSettings: record.wallSettings,
+    roofSettings: record.roofSettings,
+    yields: COMPANY_YIELDS,
+    costs: COMPANY_COSTS,
+    warehouse: { openCellSets: 5, closedCellSets: 5, items: [] },
+    equipment: [],
+    showPricing: true,
+    additionalAreas: [],
+    inventory: record.materials.inventory,
+    jobEquipment: [],
+    companyProfile: {
+      companyName: 'RFE Foam Pro',
+      addressLine1: '500 Industrial Way',
+      addressLine2: '',
+      city: 'Fort Wayne',
+      state: 'IN',
+      zip: '46802',
+      phone: '260-555-0199',
+      email: 'office@rfe.example',
+      website: '',
+      logoUrl: '',
+      crewAccessPin: '',
+    },
+    customers: [record.customer],
+    customerProfile: record.customer,
+    pricingMode: record.pricingMode,
+    sqFtRates: record.sqFtRates,
+    expenses: record.expenses,
+    savedEstimates: [record],
+    purchaseOrders: [],
+    materialLogs: [],
+    lifetimeUsage: { openCell: 0, closedCell: 0 },
+  };
+
+  const { doc, filename } = await buildDocumentPDF(minimalState, record.results, 'ESTIMATE', record);
+  assert.equal(filename, 'John_Smith_Spray_Foam_Estimate.pdf');
+  const bytes = doc.output('arraybuffer');
+  assert.ok(bytes.byteLength > 1000);
+});
