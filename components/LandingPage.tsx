@@ -32,8 +32,14 @@ export function LandingPage({ onEnterApp }: { onEnterApp: (mode: EntryMode) => v
               New to Foam Pro? <button onClick={() => enter('signup')}>Create a company account</button>
             </div>
           </div>
-          <img className="equipment" width={796} height={544} src="/assets/rfe-r10-air-machine.jpg"
-            alt="RFE Air Machine on a wheeled frame" fetchPriority="high" />
+          <img
+            className="app-preview"
+            width={1187}
+            height={757}
+            src="/assets/aistudio/Screenshot_2026-12-18_052045_c1f2d8a4.png"
+            alt="RFE Foam Pro measurements and live estimate screen"
+            fetchPriority="high"
+          />
         </section>
         <section className="task-strip" aria-label="Working with Foam Pro">
           <div className="site-width">
