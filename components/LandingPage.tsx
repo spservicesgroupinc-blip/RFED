@@ -5,45 +5,45 @@ export type EntryMode = 'admin' | 'crew' | 'signup';
 const WORKFLOW_STEPS = [
   {
     number: '01',
-    title: 'Quote to the set and lock in your material plan',
-    body: 'Enter building dimensions, wall height, roof pitch, gables, metal corrugation factor, and waste. Foam Pro calculates exact open-cell and closed-cell board feet, chemical sets, stroke counts, and prep supplies while showing your real margin before the PDF goes out.',
-    detail: 'Exact chemical math with zero drift between the estimate screen and customer PDF.',
+    title: 'Quote every job to the set',
+    body: 'Enter building size, wall height, roof pitch, gables, metal surface factor, and waste. The app figures exact board feet, open-cell and closed-cell sets, stroke counts, and supplies while showing your profit before you send the PDF.',
+    detail: 'Exact numbers with zero difference between your screen and the customer PDF.',
   },
   {
     number: '02',
-    title: 'Reserve warehouse stock the moment a job sells',
-    body: 'Turning an accepted quote into a work order automatically commits the planned chemical sets and job supplies out of warehouse inventory—so you never double-book drums across two rigs or show up short on pour day.',
-    detail: 'Atomic stock commitment protects open-cell, closed-cell, and supply counts.',
+    title: 'Hold shop stock the moment a job sells',
+    body: 'Turning an approved quote into a work order automatically sets aside the planned foam sets and job supplies from your shop inventory—so two jobs never count on the same drums.',
+    detail: 'Tracks open-cell, closed-cell, and job supplies in real time.',
   },
   {
     number: '03',
-    title: 'Link the office directly to the spray rig',
-    body: 'Crew members sign in to their own account and see only assigned work orders: site address, target thicknesses, assigned equipment, and job notes—never your pricing or profit. As they finish the pour, they log actual sets sprayed and hours right from the rig.',
-    detail: 'Individual crew access that can be assigned or revoked per worker.',
+    title: 'Keep your crew connected without showing prices',
+    body: 'Each crew member signs in on their own phone to see only their assigned jobs: address, target thickness, equipment, and site notes—never your pricing or profit. When the spray is done, they enter actual sets used and hours right on site.',
+    detail: 'Add or remove crew access for any worker anytime.',
   },
   {
     number: '04',
-    title: 'Automatic reconciliation the second the job completes',
-    body: 'When the crew marks the job complete, Foam Pro automatically reconciles actual chemical usage against what was reserved. Unused sets return to warehouse stock, overruns deduct cleanly, your material ledger records the pour, and the final invoice is ready with true job profit.',
-    detail: 'No manual spreadsheet adjustments—warehouse stock and P&L stay accurate automatically.',
+    title: 'Update stock and send the invoice fast',
+    body: 'The second your crew marks a job finished, the app checks actual foam sprayed against what was quoted. Leftover sets go back into stock, extra foam used comes off automatically, and your final invoice is ready before the truck leaves.',
+    detail: 'No spreadsheets and no guessing what is left at the shop.',
   },
 ] as const;
 
-const RECONCILIATION_STAGES = [
+const INVENTORY_STAGES = [
   {
-    stage: 'Step 1 · Sold work order',
-    heading: 'Planned sets committed automatically',
-    copy: 'Confirming a work order deducts estimated open-cell sets, closed-cell sets, and job supplies from available warehouse stock immediately.',
+    stage: 'Step 1 · Job sold',
+    heading: 'Foam sets held automatically',
+    copy: 'Confirming a work order sets aside the planned open-cell sets, closed-cell sets, and job supplies from your available shop inventory right away.',
   },
   {
-    stage: 'Step 2 · Rig closeout',
-    heading: 'Actual spray usage logged on site',
-    copy: 'Your rig crew records actual sets sprayed, supplies consumed, and field hours directly against the work order without ever seeing office pricing.',
+    stage: 'Step 2 · Job finished',
+    heading: 'Crew enters what they sprayed',
+    copy: 'Your crew logs actual sets sprayed, supplies used, and job hours from the rig without ever seeing your prices or profit margins.',
   },
   {
-    stage: 'Step 3 · Auto reconciliation',
-    heading: 'Stock and profit balanced on completion',
-    copy: 'Sprayed less than quoted? The difference goes straight back into warehouse inventory. Sprayed more? Overruns adjust stock and real job profit automatically.',
+    stage: 'Step 3 · Auto-updated',
+    heading: 'Stock and profit adjust on their own',
+    copy: 'Used less foam than quoted? Leftover sets go right back into shop stock. Used more? The extra comes off inventory and updates your real job profit automatically.',
   },
 ] as const;
 
@@ -67,7 +67,7 @@ export function LandingPage({ onEnterApp }: { onEnterApp: (mode: EntryMode) => v
           <a
             href="#top"
             className="inline-flex items-center shrink-0 focus-visible:outline-[#D4AF37]"
-            aria-label="RFE Foam Pro home"
+            aria-label="RFE Foam Pro App home"
           >
             <img
               src="/assets/rfe-logo.png"
@@ -84,16 +84,16 @@ export function LandingPage({ onEnterApp }: { onEnterApp: (mode: EntryMode) => v
             className="hidden md:flex items-center gap-6 lg:gap-8 text-sm font-semibold text-[#dfd9d0]"
           >
             <a
-              href="#reconciliation"
+              href="#inventory"
               className="inline-flex items-center hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-[#D4AF37]"
             >
-              Auto reconciliation
+              Inventory
             </a>
             <a
-              href="#workflow"
+              href="#how-it-works"
               className="inline-flex items-center hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-[#D4AF37]"
             >
-              Office to rig
+              How it works
             </a>
             <a
               href="https://www.rfefoamequipment.com/"
@@ -124,27 +124,26 @@ export function LandingPage({ onEnterApp }: { onEnterApp: (mode: EntryMode) => v
       </header>
 
       <main id="top" className="flex-1">
-        {/* Hero: Office-to-Rig Inventory & Automatic Reconciliation */}
+        {/* Hero: Mobile App Linked to Your Spray Rig */}
         <section className="w-full max-w-[82.5rem] mx-auto px-4 sm:px-6 lg:px-10 pt-10 pb-14 sm:pt-14 sm:pb-20 lg:pt-20 lg:pb-24">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
             <div className="lg:col-span-6 space-y-6">
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm font-semibold text-[#a81a20]">
-                <span>RFE Foam Pro</span>
+                <span>RFE Foam Pro App</span>
                 <span aria-hidden="true" className="text-[#92897f]">
                   ·
                 </span>
-                <span className="text-[#615a53]">Office software linked to your spray rig</span>
+                <span className="text-[#615a53]">Mobile app linked to your spray rig</span>
               </div>
 
               <h1 className="text-[clamp(2.25rem,4.1vw,3.65rem)] leading-[1.08] tracking-[-0.035em] font-bold text-[#141211] [text-wrap:balance]">
-                Office software linked to your rig. Inventory that reconciles itself.
+                The mobile app linked to your spray rig. Inventory that updates itself.
               </h1>
 
               <p className="text-base sm:text-[1.125rem] leading-[1.6] text-[#514b45] max-w-[54ch]">
-                Quote open-cell and closed-cell sets in the office, reserve warehouse drums the
-                moment a job sells, and let your crew log actual sets sprayed from the rig—so
-                warehouse inventory and true job profit reconcile automatically the second the job is
-                complete.
+                Quote open-cell and closed-cell jobs from your phone, hold shop drums the moment a
+                job sells, and let your crew enter actual sets sprayed from the rig—so your
+                inventory and job profit update automatically as soon as the job is done.
               </p>
 
               <div className="pt-1 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
@@ -165,13 +164,13 @@ export function LandingPage({ onEnterApp }: { onEnterApp: (mode: EntryMode) => v
               </div>
 
               <div className="pt-4 border-t border-[#dfd9d0] flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-[#615a53]">
-                <span>Already have a workspace?</span>
+                <span>Already have an account?</span>
                 <button
                   type="button"
                   onClick={() => enter('admin')}
                   className="inline-flex items-center font-bold text-[#a81a20] underline underline-offset-4 hover:text-[#141211] transition-colors whitespace-nowrap"
                 >
-                  Sign in as administrator
+                  Sign in as admin
                 </button>
               </div>
             </div>
@@ -181,9 +180,9 @@ export function LandingPage({ onEnterApp }: { onEnterApp: (mode: EntryMode) => v
                 <div className="rounded-[16px] overflow-hidden border border-[#141211]/12 bg-[#111113] shadow-[0_24px_48px_-20px_rgba(20,18,17,0.24)]">
                   {previewFailed ? (
                     <div className="aspect-[1187/757] flex flex-col items-center justify-center p-8 text-center text-[#dfd9d0]">
-                      <p className="text-lg font-bold text-white">RFE Foam Pro Estimating Workspace</p>
+                      <p className="text-lg font-bold text-white">RFE Foam Pro App</p>
                       <p className="text-sm text-[#b7aea2] mt-1">
-                        Live board-foot math, set counts, and automatic warehouse stock linkage.
+                        Live job-site estimates linked straight to your shop inventory.
                       </p>
                     </div>
                   ) : (
@@ -191,7 +190,7 @@ export function LandingPage({ onEnterApp }: { onEnterApp: (mode: EntryMode) => v
                       src="/assets/aistudio/Screenshot_2026-12-18_052045_c1f2d8a4.png"
                       width={1187}
                       height={757}
-                      alt="RFE Foam Pro measurements screen showing building dimensions, roof pitch, closed-cell and open-cell set counts, and live internal cost and profit calculation"
+                      alt="RFE Foam Pro App measurements screen showing building dimensions, roof pitch, closed-cell and open-cell set counts, and live job cost and profit"
                       fetchPriority="high"
                       referrerPolicy="no-referrer"
                       onError={() => setPreviewFailed(true)}
@@ -200,9 +199,9 @@ export function LandingPage({ onEnterApp }: { onEnterApp: (mode: EntryMode) => v
                   )}
                 </div>
                 <figcaption className="flex flex-wrap items-center justify-between gap-2 text-sm text-[#615a53] px-1">
-                  <span>Live set math in the office</span>
+                  <span>Live job-site estimates from your phone</span>
                   <span className="tabular-nums text-[#514b45]">
-                    Linked to warehouse stock &amp; rig closeout
+                    Linked to shop stock &amp; crew closeout
                   </span>
                 </figcaption>
               </figure>
@@ -210,34 +209,34 @@ export function LandingPage({ onEnterApp }: { onEnterApp: (mode: EntryMode) => v
           </div>
         </section>
 
-        {/* Flagship Feature Spotlight: Automatic Post-Job Inventory Reconciliation */}
+        {/* Flagship Feature Spotlight: Automatic Inventory Tracking */}
         <section
-          id="reconciliation"
-          aria-labelledby="reconciliation-heading"
+          id="inventory"
+          aria-labelledby="inventory-heading"
           className="bg-[#111113] text-white"
         >
           <div className="w-full max-w-[82.5rem] mx-auto px-4 sm:px-6 lg:px-10 py-14 sm:py-20 lg:py-24">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-end pb-10 lg:pb-12 border-b border-white/12">
               <div className="lg:col-span-7 space-y-3">
                 <p className="text-sm font-semibold text-[#D4AF37]">
-                  Automatic inventory tracking &amp; reconciliation
+                  Automatic inventory tracking
                 </p>
                 <h2
-                  id="reconciliation-heading"
+                  id="inventory-heading"
                   className="text-[clamp(1.75rem,3vw,2.6rem)] leading-[1.12] tracking-[-0.03em] font-bold text-white [text-wrap:balance]"
                 >
-                  Never find out you are short on chemical sets the morning of a pour.
+                  Never show up short on foam the morning of a job.
                 </h2>
               </div>
               <p className="lg:col-span-5 text-base leading-[1.6] text-[#cfc7bc]">
-                Most spray foam companies lose thousands every season in the gap between estimated
-                board feet and what actually came out of the drums. Foam Pro links your office
-                schedule, warehouse inventory, and rig machine output into one live count.
+                Too many spray foam contractors lose money between what they quoted and what
+                actually came out of the drums. RFE Foam Pro App keeps your phone, shop stock, and
+                spray rig on the same live count.
               </p>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-8 lg:gap-10 pt-10 lg:pt-12">
-              {RECONCILIATION_STAGES.map((pillar) => (
+              {INVENTORY_STAGES.map((pillar) => (
                 <div key={pillar.stage} className="space-y-3">
                   <p className="text-sm font-semibold text-[#D4AF37] tabular-nums">
                     {pillar.stage}
@@ -252,20 +251,20 @@ export function LandingPage({ onEnterApp }: { onEnterApp: (mode: EntryMode) => v
           </div>
         </section>
 
-        {/* Full Office-to-Rig Workflow: Numbered editorial 2x2 grid with hairline dividers */}
+        {/* Full Mobile-to-Rig Workflow: Numbered 2x2 grid with hairline dividers */}
         <section
-          id="workflow"
+          id="how-it-works"
           aria-labelledby="workflow-heading"
           className="border-t border-[#dfd9d0] bg-[#ebe4d9]/60"
         >
           <div className="w-full max-w-[82.5rem] mx-auto px-4 sm:px-6 lg:px-10 py-14 sm:py-20 lg:py-24">
             <div className="max-w-2xl space-y-3 mb-12 lg:mb-16">
-              <p className="text-sm font-semibold text-[#a81a20]">Office to rig, automatically</p>
+              <p className="text-sm font-semibold text-[#a81a20]">How it works</p>
               <h2
                 id="workflow-heading"
                 className="text-[clamp(1.75rem,3vw,2.6rem)] leading-[1.12] tracking-[-0.03em] font-bold text-[#141211] [text-wrap:balance]"
               >
-                One connected chain from job-site measurement to reconciled warehouse stock.
+                One app from the first walkthrough to updated shop stock.
               </h2>
             </div>
 
@@ -304,12 +303,12 @@ export function LandingPage({ onEnterApp }: { onEnterApp: (mode: EntryMode) => v
                 id="cta-heading"
                 className="text-[clamp(1.65rem,2.8vw,2.25rem)] leading-[1.15] tracking-[-0.03em] font-bold text-[#141211] [text-wrap:balance]"
               >
-                Connect your office, warehouse, and spray rig in minutes.
+                Link your phone, shop stock, and spray rig in minutes.
               </h2>
               <p className="text-base leading-[1.6] text-[#514b45]">
-                Enter your foam yields, drum costs, and current stock once—then let every completed
-                job keep your inventory and profit numbers accurate automatically. Need help with
-                rigs or setup? Call the RFE shop at{' '}
+                Enter your foam yields, drum costs, and current stock once—then let every finished
+                job keep your inventory and profit up to date automatically. Need help with rigs or
+                setup? Call the RFE shop at{' '}
                 <a
                   href="tel:2604149691"
                   className="font-bold text-[#141211] underline underline-offset-4 hover:text-[#a81a20] tabular-nums"
@@ -344,7 +343,7 @@ export function LandingPage({ onEnterApp }: { onEnterApp: (mode: EntryMode) => v
       <footer className="border-t border-[#dfd9d0] bg-[#ebe4d9]/50 pb-[env(safe-area-inset-bottom)]">
         <div className="w-full max-w-[82.5rem] mx-auto px-4 sm:px-6 lg:px-10 py-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-sm text-[#615a53]">
           <p className="font-semibold text-[#141211]">
-            RFE Foam Pro · Built by RFE Foam Equipment
+            RFE Foam Pro App · Built by RFE Foam Equipment
           </p>
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
             <a
