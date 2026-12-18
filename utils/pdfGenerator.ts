@@ -2,6 +2,7 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { CalculatorState, CalculationResults, EstimateRecord, FoamType, PurchaseOrder } from '../types';
+import { formatScopeSummary, getSavedEstimateDisplayLines, roundCents } from './estimatePricing';
 
 const BRAND_COLOR: [number, number, number] = [15, 23, 42]; // Slate 900 (Black/Dark Blue)
 const ACCENT_COLOR: [number, number, number] = [227, 6, 19]; // RFE Red (#E30613)
@@ -158,14 +159,25 @@ const buildDocumentPDF = async (
   doc.text("Job Configuration", 15, yPos);
   yPos += 5;
 
-  const mode = record ? 'Saved Record' : state.mode; 
-  const metalFactorDisplay = (record?.inputs.isMetalSurface || state.isMetalSurface) ? 'Yes (+15%)' : 'No';
+  const effectiveInputs = record?.inputs || {
+    mode: state.mode,
+    length: state.length,
+    width: state.width,
+    wallHeight: state.wallHeight,
+    roofPitch: state.roofPitch,
+    includeGables: state.includeGables,
+    isMetalSurface: state.isMetalSurface,
+    additionalAreas: state.additionalAreas,
+  };
+  const scopeDescription = formatScopeSummary(effectiveInputs);
+  const metalFactorDisplay = effectiveInputs.isMetalSurface ? 'Yes (+15%)' : 'No';
+  const showPricing = record?.showPricing ?? state.showPricing;
   
   autoTable(doc, {
     startY: yPos,
     head: [['Project Scope', 'Metal Surface Adjustment', 'Total Spray Area']],
     body: [[
-      mode,
+      scopeDescription,
       metalFactorDisplay,
       `${Math.round(results.totalWallArea + results.totalRoofArea).toLocaleString()} sq ft`
     ]],
@@ -181,66 +193,92 @@ const buildDocumentPDF = async (
   finalY += 5;
 
   let tableRows: any[] = [];
+  let authoritativeTotal = results.totalCost;
 
-  // --- CUSTOM LINE ITEM LOGIC ---
-  // If Invoice/Receipt, use invoiceLines. If Estimate, use estimateLines.
-  const customLines = type === 'ESTIMATE' ? record?.estimateLines : record?.invoiceLines;
-
-  if (customLines && customLines.length > 0) {
-      tableRows = customLines.map(line => [
+  if (type === 'ESTIMATE' && record) {
+      // Single source of truth for saved estimates (preserves manual edits & combined Materials line)
+      const display = getSavedEstimateDisplayLines(record, state.yields, state.costs);
+      tableRows = display.lines.map(line => [
           line.item,
           line.description,
           line.qty,
-          state.showPricing ? formatCurrency(Number(line.amount)) : '-'
+          showPricing ? formatCurrency(Number(line.amount)) : '-'
       ]);
+      authoritativeTotal = display.totalValue;
   } else {
-      // Fallback: Automatic Generation
-      if (results.wallBdFt > 0) {
-         const type = wallSettings.type;
-         let lineCost = 0;
-         if (pricingMode === 'sqft_pricing') {
-             lineCost = results.totalWallArea * (sqFtRates.wall || 0);
-         } else {
-             const costPerSet = type === FoamType.OPEN_CELL ? state.costs.openCell : state.costs.closedCell;
-             const yieldPerSet = type === FoamType.OPEN_CELL ? state.yields.openCell : state.yields.closedCell;
-             lineCost = (results.wallBdFt / yieldPerSet) * costPerSet;
+      const customLines = type === 'ESTIMATE' ? record?.estimateLines : record?.invoiceLines;
+
+      if (customLines && customLines.length > 0) {
+          tableRows = customLines.map(line => [
+              line.item,
+              line.description,
+              line.qty,
+              showPricing ? formatCurrency(Number(line.amount)) : '-'
+          ]);
+          authoritativeTotal = customLines.reduce((sum, line) => sum + (Number(line.amount) || 0), 0);
+      } else {
+          // Fallback: Automatic Generation
+          if (results.wallBdFt > 0) {
+             const foamType = wallSettings.type;
+             let lineCost = 0;
+             if (pricingMode === 'sqft_pricing') {
+                 lineCost = roundCents(results.totalWallArea * (sqFtRates.wall || 0));
+             } else {
+                 const costPerSet = foamType === FoamType.OPEN_CELL ? state.costs.openCell : state.costs.closedCell;
+                 const yieldPerSet = foamType === FoamType.OPEN_CELL ? state.yields.openCell : state.yields.closedCell;
+                 lineCost = roundCents((results.wallBdFt / yieldPerSet) * costPerSet);
+             }
+             tableRows.push([
+                pricingMode === 'sqft_pricing' ? 'Walls' : 'Wall insulation',
+                `${wallSettings.thickness}" ${foamType} spray foam`,
+                `${Math.round(results.totalWallArea).toLocaleString()} ft²`,
+                showPricing ? formatCurrency(lineCost) : '-'
+             ]);
+          }
+
+          if (results.roofBdFt > 0) {
+            const foamType = roofSettings.type;
+            let lineCost = 0;
+            if (pricingMode === 'sqft_pricing') {
+                 lineCost = roundCents(results.totalRoofArea * (sqFtRates.roof || 0));
+            } else {
+                 const costPerSet = foamType === FoamType.OPEN_CELL ? state.costs.openCell : state.costs.closedCell;
+                 const yieldPerSet = foamType === FoamType.OPEN_CELL ? state.yields.openCell : state.yields.closedCell;
+                 lineCost = roundCents((results.roofBdFt / yieldPerSet) * costPerSet);
+            }
+            tableRows.push([
+               pricingMode === 'sqft_pricing' ? 'Roof' : 'Roof insulation',
+               `${roofSettings.thickness}" ${foamType} spray foam`,
+               `${Math.round(results.totalRoofArea).toLocaleString()} ft²`,
+               showPricing ? formatCurrency(lineCost) : '-'
+            ]);
          }
-         tableRows.push([
-            'Wall Insulation',
-            `Spray approximately ${wallSettings.thickness} inches of ${type} to walls.`,
-            `${Math.round(results.totalWallArea).toLocaleString()} sqft`,
-            state.showPricing ? formatCurrency(lineCost) : '-'
-         ]);
+
+          const materialsCost = roundCents(
+            inventory.reduce((sum, item) => sum + (Number(item.quantity) || 0) * (Number(item.unitCost) || 0), 0)
+          );
+          if (materialsCost > 0) {
+            const matNames = inventory.map(i => i.name).filter(Boolean);
+            tableRows.push([
+              'Materials',
+              matNames.length > 0 ? matNames.slice(0, 3).join(', ') : 'Job supplies & prep materials',
+              `${inventory.length} ${inventory.length === 1 ? 'item' : 'items'}`,
+              showPricing ? formatCurrency(materialsCost) : '-'
+            ]);
+          }
+
+          const expensesObj = record?.expenses || state.expenses;
+          if (pricingMode === 'level_pricing' && results.laborCost > 0) {
+              tableRows.push(['Labor', `Installation labor (${expensesObj.manHours} hrs)`, `${expensesObj.manHours} hrs`, showPricing ? formatCurrency(results.laborCost) : '-']);
+          }
+          if (expensesObj.tripCharge > 0) tableRows.push(['Trip charge', 'Travel & mobilization', '1', showPricing ? formatCurrency(expensesObj.tripCharge) : '-']);
+          if (expensesObj.fuelSurcharge > 0) tableRows.push(['Fuel surcharge', 'Equipment fuel & generator', '1', showPricing ? formatCurrency(expensesObj.fuelSurcharge) : '-']);
+          if (expensesObj.other?.amount !== 0 && expensesObj.other?.amount) tableRows.push([expensesObj.other.description || 'Additional fee', 'Additional job fee', '1', showPricing ? formatCurrency(expensesObj.other.amount) : '-']);
+
+          if (record?.totalValue) {
+              authoritativeTotal = record.totalValue;
+          }
       }
-
-      if (results.roofBdFt > 0) {
-        const type = roofSettings.type;
-        let lineCost = 0;
-        if (pricingMode === 'sqft_pricing') {
-             lineCost = results.totalRoofArea * (sqFtRates.roof || 0);
-        } else {
-             const costPerSet = type === FoamType.OPEN_CELL ? state.costs.openCell : state.costs.closedCell;
-             const yieldPerSet = type === FoamType.OPEN_CELL ? state.yields.openCell : state.yields.closedCell;
-             lineCost = (results.roofBdFt / yieldPerSet) * costPerSet;
-        }
-        tableRows.push([
-           'Roof Insulation',
-           `Spray approximately ${roofSettings.thickness} inches of ${type} to ceiling/roof deck.`,
-           `${Math.round(results.totalRoofArea).toLocaleString()} sqft`,
-           state.showPricing ? formatCurrency(lineCost) : '-'
-        ]);
-     }
-
-      inventory.forEach(item => {
-        tableRows.push([item.name, `Quantity: ${item.quantity} (${item.unit})`, '-', '-']); 
-      });
-
-      if (pricingMode === 'level_pricing' && results.laborCost > 0) {
-          tableRows.push(['Labor', `Application Labor (${state.expenses.manHours} hours)`, '-', state.showPricing ? formatCurrency(results.laborCost) : '-']);
-      }
-      if (state.expenses.tripCharge > 0) tableRows.push(['Trip Charge', 'Standard Rate', '1', state.showPricing ? formatCurrency(state.expenses.tripCharge) : '-']);
-      if (state.expenses.fuelSurcharge > 0) tableRows.push(['Fuel Surcharge', 'Distance Adjustment', '1', state.showPricing ? formatCurrency(state.expenses.fuelSurcharge) : '-']);
-      if (state.expenses.other.amount !== 0) tableRows.push([state.expenses.other.description || 'Adjustment', 'Misc', '1', state.showPricing ? formatCurrency(state.expenses.other.amount) : '-']);
   }
 
   autoTable(doc, {
@@ -249,24 +287,20 @@ const buildDocumentPDF = async (
     body: tableRows,
     theme: 'grid',
     headStyles: { fillColor: BRAND_COLOR },
-    columnStyles: { 3: { halign: 'right' } }
+    columnStyles: {
+      1: { cellWidth: 'auto' },
+      3: { halign: 'right' }
+    },
+    styles: { overflow: 'linebreak', fontSize: 9 }
   });
 
-  if (state.showPricing) {
+  if (showPricing) {
     // @ts-ignore
     finalY = doc.lastAutoTable.finalY + 10;
     doc.setFontSize(12);
     doc.setFont(undefined, 'bold');
-    
-    // Calculate total from lines if custom lines exist, else use result total
-    let finalTotal = results.totalCost;
-    if (customLines && customLines.length > 0) {
-        finalTotal = customLines.reduce((sum, line) => sum + (Number(line.amount) || 0), 0);
-    } else if (record?.totalValue) {
-        finalTotal = record.totalValue;
-    }
 
-    doc.text(`Total Due: ${formatCurrency(finalTotal)}`, pageWidth - 15, finalY, { align: 'right' });
+    doc.text(`Total Due: ${formatCurrency(authoritativeTotal)}`, pageWidth - 15, finalY, { align: 'right' });
     
     if (type === 'RECEIPT') {
         finalY += 10;

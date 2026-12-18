@@ -1,0 +1,1581 @@
+# RFED mobile estimating redesign — Detailed implementation plan
+
+## 1. Objective
+
+Transform estimating into a fast, guided workflow that a spray foam contractor can comfortably operate with one hand while walking through a building, taking measurements and speaking with a customer.
+
+The estimator should always know:
+
+- Which job they are working on.
+- What information is needed next.
+- How much foam the job requires.
+- What the current estimate is worth.
+- Whether their work has been saved.
+- How to change something without starting over.
+
+The redesign will cover new estimates, existing estimates, customer selection, measurements, insulation specifications, pricing, additional materials, estimate review, PDF generation and work order conversion.
+
+The existing RFE branding, calculation engine, WorkOS authentication, Convex backend and inventory reconciliation system will remain in place.
+
+---
+
+## 2. Current implementation audit
+
+I inspected the actual RFED source on `main` at commit `b2f822a`, including the calculator, estimate review, saved estimates, PDF generation and inventory synchronization.
+
+### Problems identified
+
+| Problem | Severity | Proposed correction |
+|---|---|---|
+| Full-building calculator displays 17 form fields and 9 buttons before additional items | High | Divide estimating into four focused screens |
+| Almost every optional feature occupies permanent screen space | High | Use contextual bottom sheets |
+| Estimate lifecycle tracker consumes valuable space during data entry | Medium | Replace it with estimate-specific progress |
+| Estimate total is separated from the inputs being changed | High | Persistent live estimate summary |
+| Review displays editable line items and then repeats them in another summary | High | One editable summary |
+| New estimates contain sample building dimensions | High | Blank measurement fields |
+| Additional areas and expenses can carry over from previous jobs | Critical | Create an isolated, clean estimate draft |
+| Inventory costs are included in calculations but generated review lines have zero-dollar amounts | Critical | Generate one priced Materials line |
+| Previously generated estimate lines can become stale after editing measurements | Critical | Recalculate generated lines consistently |
+| Manual review edits can disappear when navigating backward | High | Persist edits within the draft |
+| Customer-facing amounts can differ between screens and PDF | Critical | Establish one authoritative quoted amount |
+| Warehouse item creation uses multiple browser prompts | Medium | Replace with a mobile form |
+| Walls-only estimates still expose roof configuration unnecessarily | Medium | Display only applicable surfaces |
+| Saving a draft can report success before cloud synchronization finishes | High | Distinguish local recovery from confirmed saves |
+| Editing calculator fields currently updates shared application state | High | Separate unfinished estimate data from company data |
+
+These issues should be addressed together because several of them will otherwise follow the existing application into the redesigned interface.
+
+---
+
+# 3. Proposed navigation architecture
+
+## Main estimating workflow
+
+```text
+                    JOBS
+                      │
+               New estimate
+                      │
+          ┌───────────▼───────────┐
+          │      1. Customer      │
+          └───────────┬───────────┘
+                      │
+          ┌───────────▼───────────┐
+          │    2. Measurements    │
+          └───────────┬───────────┘
+                      │
+          ┌───────────▼───────────┐
+          │ 3. Insulation & price │
+          └───────────┬───────────┘
+                      │
+          ┌───────────▼───────────┐
+          │       4. Review       │
+          └───────────┬───────────┘
+                      │
+          ┌───────────┼────────────┐
+          ▼           ▼            ▼
+       Save only   Save PDF    Mark sold
+          │           │            │
+          └─────┬─────┘            ▼
+                ▼            Work order
+          Saved estimate       review
+                                   │
+                                   ▼
+                            Confirm sale
+                                   │
+                                   ▼
+                          Inventory deducted
+```
+
+### Navigation rules
+
+- Four primary steps maximum.
+- Show only one step at a time.
+- The customer is selected first.
+- Completed steps are directly accessible.
+- Existing estimates can be edited starting from any section.
+- Back always returns to the previous meaningful screen.
+- Returning to a step preserves entered values.
+- The phone's Back gesture closes an open sheet before leaving the current step.
+- Leaving the estimate preserves unfinished work locally.
+- Global navigation disappears during focused estimating.
+- The bottom action bar remains accessible throughout the flow.
+
+### Existing entry points to support
+
+| Entry point | Destination |
+|---|---|
+| Jobs → New estimate | Customer selection |
+| Main navigation → Create estimate | Customer selection |
+| Customer profile → New estimate | Measurements with customer preselected |
+| Installed app → New Estimate shortcut | Customer selection or resume prompt |
+| Existing estimate → Edit measurements | Measurements |
+| Existing estimate → Edit pricing | Insulation and pricing |
+| Existing estimate → Edit estimate | Review with editable sections |
+| Unfinished estimate → Resume | Last active step |
+
+All entry points must use the same estimate initialization logic so that shortcuts cannot accidentally bypass draft recovery or reset an existing estimate.
+
+---
+
+# 4. Mobile interface design system
+
+## 4.1 Consistent screen layout
+
+Every estimating screen will follow the same structure.
+
+```text
+┌─────────────────────────────────┐
+│ RFE          New estimate    ⋯  │
+│ John Smith                      │
+│                                 │
+│ ━━━━━━━ ━━━━━━━ ─────── ─────── │
+│ Customer Measure   Foam   Review│
+├─────────────────────────────────┤
+│                                 │
+│                                 │
+│       CURRENT WORK AREA         │
+│                                 │
+│                                 │
+│                                 │
+│                                 │
+├─────────────────────────────────┤
+│ Live summary                    │
+│ [ Back ]        [ Primary CTA ] │
+└─────────────────────────────────┘
+```
+
+The current step will be immediately identifiable through its label, active indicator and heading.
+
+The header will remain compact. The current large title cards and separate progress panels will be removed from the mobile estimator.
+
+### Visual specifications
+
+| Element | Specification |
+|---|---|
+| Background | Existing RFE warm paper |
+| Primary action | Safety Red `#E60012` |
+| Header and summary | RFE dark charcoal |
+| Highlighted amounts | Metallic Gold `#D4AF37` on dark surfaces |
+| Typeface | Public Sans |
+| Mobile page gutters | 16–20px |
+| Standard spacing | 8, 16, 24 and 32px |
+| Control radius | 10px |
+| Panel radius | 16px |
+| Input height | 52px minimum |
+| Primary button height | 52–56px |
+| Minimum interactive target | 48 × 48px |
+| Field text | 16px minimum |
+| Supporting labels | 14px |
+| Screen heading | 24–28px |
+| Major estimate amounts | 24–30px with tabular numerals |
+
+### Layout rules
+
+- Use a four-column alignment grid on phones and eight columns on tablets.
+- Keep repeating mobile content on one scrolling axis.
+- Do not place cards inside other cards.
+- Use simple rows, dividers and intentional whitespace.
+- Avoid decorative icons that consume field space.
+- Keep units visible after values have been entered.
+- Avoid large blocks of uppercase text.
+- Use one visually dominant action per screen.
+- Remove unnecessary chevrons where a control already communicates its purpose.
+
+### Responsive behavior
+
+| Screen width | Behavior |
+|---|---|
+| 320–374px | Tight single-column layout with 16px gutters |
+| 375–599px | Standard phone layout with 20px gutters |
+| 600–899px | Guided layout with centered content and additional breathing room |
+| 900px and above | Existing desktop productivity layout with shared calculation and draft logic |
+
+The goal is to keep the standard estimating workflow within approximately one phone screen per step on a typical modern phone. Larger text settings and complex jobs may require additional scrolling.
+
+---
+
+# 5. Screen one — Customer selection
+
+## Purpose
+
+Identify the customer immediately and eliminate unnecessary data entry before measuring the building.
+
+### Proposed layout
+
+```text
+┌─────────────────────────────────┐
+│ RFE          New estimate    ⋯  │
+│                                 │
+│ ━━━━━━━ ─────── ─────── ─────── │
+│ Customer Measure   Foam   Review│
+│                                 │
+│ Who is this estimate for?       │
+│                                 │
+│ ┌─────────────────────────────┐ │
+│ │ Search name, phone, address │ │
+│ └─────────────────────────────┘ │
+│                                 │
+│ ＋ Add new customer             │
+│                                 │
+│ Recent customers                │
+│ ─────────────────────────────── │
+│ John Smith                      │
+│ 123 Main Street                 │
+│ ─────────────────────────────── │
+│ Michael Johnson                 │
+│ 456 Oak Avenue                  │
+│ ─────────────────────────────── │
+│ David Miller                    │
+│ 789 Union Road                  │
+│                                 │
+├─────────────────────────────────┤
+│ [ Cancel ]                      │
+└─────────────────────────────────┘
+```
+
+### Existing customers
+
+- Prioritize the most recently used customers based on saved jobs.
+- Display up to five recent customers before the complete searchable list.
+- Search locally as the estimator types.
+- Support partial names, addresses and phone numbers.
+- Exclude archived customers from new selections.
+- Preserve archived customer information on existing estimates.
+- Make the entire customer row selectable.
+- Advance directly to measurements after selection.
+
+### New customer bottom sheet
+
+```text
+┌─────────────────────────────────┐
+│          ━━━━━━━                │
+│ Add customer                 ×  │
+│                                 │
+│ Name                            │
+│ [                             ] │
+│                                 │
+│ Phone                 Optional  │
+│ [                             ] │
+│                                 │
+│ Address               Optional  │
+│ [                             ] │
+│                                 │
+│ Email                 Optional  │
+│ [                             ] │
+│                                 │
+│ [ Cancel ]    [ Use customer ]  │
+└─────────────────────────────────┘
+```
+
+### Customer creation rules
+
+- Require only a nonblank name.
+- Enable native autofill for contact information.
+- Open the telephone keyboard for phone numbers.
+- Open the email keyboard for email addresses.
+- Warn about an existing matching email or phone number before creating a duplicate.
+- Allow legitimate customers with matching names.
+- Store newly entered customer details in the unfinished estimate until the estimate is explicitly saved.
+- Save the new customer and estimate together.
+- Preserve the existing customer-management screen for standalone customer creation.
+
+### Changing customers
+
+Changing a customer later should preserve the current measurements, pricing and materials. The estimator must see the updated customer name immediately.
+
+---
+
+# 6. Screen two — Measurements
+
+## Purpose
+
+Make measuring a building fast enough to perform while walking through the job site.
+
+### Proposed layout
+
+```text
+┌─────────────────────────────────┐
+│ John Smith                   ⋯  │
+│ ━━━━━━━ ━━━━━━━ ─────── ─────── │
+│ Customer Measure   Foam   Review│
+│                                 │
+│ Measurements                    │
+│                                 │
+│ [ Building | Walls | Flat ]     │
+│                                 │
+│ Length                          │
+│ [                         ] ft  │
+│ Width                           │
+│ [                         ] ft  │
+│ Wall height                     │
+│ [                         ] ft  │
+│ Roof pitch                      │
+│ [                         ] /12 │
+│                                 │
+│ Include gables           [ ON ] │
+│ Metal surface            [OFF ] │
+│                                 │
+│ ＋ Additional area              │
+├─────────────────────────────────┤
+│ Walls 1,400 ft²   Roof 1,200 ft²│
+│ [ Back ]          [ Insulation ]│
+└─────────────────────────────────┘
+```
+
+## 6.1 Calculation modes
+
+Use a segmented control instead of the current calculation-mode dropdown.
+
+### Full building
+
+Display:
+
+- Length.
+- Width.
+- Wall height.
+- Roof pitch.
+- Include gables.
+- Metal surface.
+- Additional areas.
+
+### Walls only
+
+Display:
+
+- Total linear feet.
+- Wall height.
+- Metal surface.
+- Additional areas.
+
+Hide building width, roof pitch and roof settings unless an additional roof area has been entered.
+
+### Flat area
+
+Display:
+
+- Length.
+- Width.
+- Optional slope.
+- Metal surface.
+- Additional areas.
+
+Hide wall height and gable settings unless applicable additional coverage requires separate wall specifications.
+
+### Changing calculation modes
+
+- Preserve compatible entered measurements.
+- Retain temporarily hidden values within the draft so switching back restores them.
+- Exclude hidden, irrelevant measurements from calculations.
+- Immediately update the area summary.
+- Preserve existing saved calculation modes, including legacy records.
+
+## 6.2 Measurement input behavior
+
+- New measurements start blank.
+- Never automatically populate a new job with sample dimensions.
+- Preserve partially typed decimals while the user is editing.
+- Use decimal numeric keyboards wherever appropriate.
+- Let keyboard Next advance to the next relevant measurement.
+- Focus and select existing values when the user intentionally edits them.
+- Keep incomplete values blank instead of displaying `NaN`.
+- Prevent invalid measurements from producing a misleading estimate.
+- Display validation messages directly beneath the affected field.
+
+### Roof pitch
+
+Make the common input a numeric rise followed by the permanently visible `/12` suffix.
+
+Entering `4` represents `4/12`.
+
+Support the existing degree-based input through an alternate pitch-format control. Retain compatibility with previously saved pitch strings.
+
+Add an explicit Flat option rather than requiring the user to understand how to represent a flat roof numerically.
+
+### Surface adjustments
+
+Preserve the existing calculation logic.
+
+- Gable area calculation.
+- Roof slope adjustment.
+- Metal surface adjustment.
+- Additional surface areas.
+- Waste calculations.
+
+Make applied adjustments visible in the expandable measurement breakdown.
+
+## 6.3 Additional areas
+
+Replace permanently expanded input groups with a compact list.
+
+```text
+Additional areas                 2
+
+Wall       10 × 20 ft       200 ft²
+Roof       15 × 30 ft       450 ft²
+
+＋ Add area
+```
+
+Selecting an area opens its editor.
+
+```text
+┌─────────────────────────────────┐
+│ Additional area              ×  │
+│                                 │
+│ [ Wall ]       [ Roof ]         │
+│                                 │
+│ Length                          │
+│ [ 10                        ] ft│
+│ Width / height                  │
+│ [ 20                        ] ft│
+│                                 │
+│ Area                    200 ft² │
+│                                 │
+│ [ Cancel ]        [ Add area ]  │
+└─────────────────────────────────┘
+```
+
+Requirements:
+
+- Add, edit and remove areas.
+- Allow decimal measurements.
+- Show a live area calculation.
+- Keep edits temporary until applied.
+- Preserve other areas when editing one.
+- Support wall and roof additions in every relevant base mode.
+- Provide Undo after removal.
+
+## 6.4 Live measurement summary
+
+The bottom summary should show actual calculated coverage rather than a premature price.
+
+Example:
+
+```text
+Walls              Roof
+1,400 ft²          1,200 ft²
+```
+
+Tapping the summary opens a measurement breakdown showing base areas, additions, gable coverage, slope and surface adjustments.
+
+This gives the estimator a way to verify the measurements without leaving the screen.
+
+---
+
+# 7. Screen three — Insulation and pricing
+
+## Purpose
+
+Configure what is being sprayed, understand material requirements and determine the selling price.
+
+### Proposed layout
+
+```text
+┌─────────────────────────────────┐
+│ John Smith                   ⋯  │
+│ ━━━━━━━ ━━━━━━━ ━━━━━━━ ─────── │
+│ Customer Measure   Foam   Review│
+│                                 │
+│ Insulation & pricing            │
+│                                 │
+│ Walls                  1,400 ft²│
+│ [ Closed cell  ▾ ]   [ 2 ] in   │
+│                                 │
+│ Roof                   1,200 ft²│
+│ [ Open cell    ▾ ]   [ 4 ] in   │
+│                                 │
+│ [ Cost plus | Price per ft² ]   │
+│                                 │
+│ Labor & fees              $200  │
+│ Materials                  $70  │
+│ Equipment                  None │
+│ Advanced settings       5% waste│
+│                                 │
+├─────────────────────────────────┤
+│ Estimate                 $2,811 │
+│ [ Back ]             [ Review ] │
+└─────────────────────────────────┘
+```
+
+The example amounts throughout this plan are synthetic test calculations, not customer pricing or equipment offers.
+
+## 7.1 Foam configuration
+
+Each applicable surface will have:
+
+- Surface name.
+- Calculated square footage.
+- Foam type selection.
+- Thickness input.
+- Access to advanced settings.
+
+Preserve existing foam type, thickness and waste defaults for new estimates.
+
+Previously saved estimates must reopen with their saved specifications.
+
+### Conditional display
+
+| Job configuration | Visible foam settings |
+|---|---|
+| Walls only | Walls |
+| Flat attic or slab | Roof/ceiling |
+| Full building | Walls and roof |
+| Walls with an additional roof area | Walls and roof |
+| Flat area with an additional wall | Walls and roof |
+
+Base display decisions on calculated coverage, including additional areas.
+
+## 7.2 Pricing modes
+
+### Cost plus
+
+Preserve the existing calculation:
+
+```text
+Foam material cost
++ Additional material cost
++ Labor cost
++ Trip and applicable fees
+= Calculated estimate
+```
+
+The current application does not implement an additional automatic markup percentage. Preserve that behavior. Any future markup feature should be separately approved.
+
+### Price per square foot
+
+Reveal wall and roof rates only when the corresponding surface has coverage.
+
+```text
+Wall price per ft²       [ $2.00 ]
+Roof price per ft²       [ $3.00 ]
+```
+
+Preserve the existing formula:
+
+```text
+Wall area × wall rate
++ Roof area × roof rate
++ Additional material cost
++ Applicable fees
+= Calculated estimate
+```
+
+Continue tracking labor internally without counting it a second time in the customer-facing square-foot price.
+
+### Switching pricing modes
+
+- Preserve the user's previously entered rates.
+- Recalculate the selling price immediately.
+- Preserve material quantities.
+- Retain manual adjustments and identify any affected overrides during review.
+- Never change company-wide settings from a job-specific pricing adjustment.
+
+## 7.3 Labor and fees bottom sheet
+
+```text
+┌─────────────────────────────────┐
+│ Labor & fees                 ×  │
+│                                 │
+│ Estimated labor hours           │
+│ [ 2                           ] │
+│                                 │
+│ Labor rate                      │
+│ [ 85                       ] /hr│
+│                                 │
+│ Trip charge                     │
+│ [ 30                          ] │
+│                                 │
+│ ＋ Additional fees              │
+│                                 │
+│ Labor                    $170   │
+│ Fees                      $30   │
+│                                 │
+│ [ Cancel ]            [ Apply ] │
+└─────────────────────────────────┘
+```
+
+- Use the company's configured labor rate by default.
+- Allow a job-specific override.
+- Preserve support for trip charges, fuel surcharges and miscellaneous adjustments.
+- Keep less frequently used fees collapsed.
+- Explain when labor is included within square-foot pricing.
+- Never carry a previous job's labor hours or fees into a new estimate.
+
+## 7.4 Materials and inventory bottom sheet
+
+This section is especially important for the future job-costing and crew-tracking system.
+
+```text
+┌─────────────────────────────────┐
+│ Materials                    ×  │
+│                                 │
+│ [ Search warehouse items     ]  │
+│                                 │
+│ Selected materials              │
+│                                 │
+│ Plastic sheeting                │
+│ 3 rolls                    $60  │
+│                                 │
+│ Tape                            │
+│ 2 rolls                    $10  │
+│                                 │
+│ ＋ Add warehouse item           │
+│ ＋ Add custom supply            │
+│                                 │
+├─────────────────────────────────┤
+│ Materials total            $70  │
+│ [ Cancel ]            [ Apply ] │
+└─────────────────────────────────┘
+```
+
+### Warehouse selection
+
+- Search items by name.
+- Show available inventory and measurement unit.
+- Automatically populate the existing unit cost.
+- Support decimal quantities.
+- Offer large quantity controls and direct numeric entry.
+- Preserve the permanent warehouse item ID.
+- Combine repeated selections of the same warehouse item rather than creating accidental duplicates.
+- Show a warning when planned usage exceeds available stock without introducing a new stock-blocking policy.
+
+### Custom supplies
+
+Replace browser prompts with a single form containing:
+
+- Material name.
+- Unit.
+- Quantity.
+- Unit cost.
+- Option to create a warehouse item.
+
+Clearly distinguish supplies linked to inventory from one-time supplies. One-time supplies affect job cost and customer pricing without silently creating or deducting warehouse stock.
+
+Resolve ambiguous matches to existing warehouse names before work order confirmation.
+
+### Customer-facing material pricing
+
+The detailed internal inventory remains available to office staff and the crew receives the appropriate material quantities.
+
+The customer estimate displays one combined charge.
+
+```text
+Internal records
+
+Plastic sheeting    3 × $20 = $60
+Tape                2 ×  $5 = $10
+
+Customer estimate
+
+Materials                     $70
+```
+
+The individual records must remain intact for future inventory deductions, actual usage and profitability calculations.
+
+## 7.5 Equipment bottom sheet
+
+- Show equipment available to the company.
+- Search by equipment name.
+- Display existing availability information.
+- Allow multiple selections.
+- Prevent duplicate assignments.
+- Display selected equipment as compact rows.
+- Preserve current equipment IDs.
+- Keep equipment separate from consumable material inventory.
+
+Equipment selection should not automatically create a customer charge or deduct consumable inventory.
+
+## 7.6 Advanced settings
+
+Move less frequently adjusted controls into one secondary sheet.
+
+- Wall waste percentage.
+- Roof waste percentage.
+- Calculated board feet.
+- Current foam yields.
+- Estimated foam sets.
+- Estimated machine strokes.
+- Relevant calculation adjustments.
+
+Waste values can be modified for the job. Company yield and machine calibration settings remain managed through company settings.
+
+This preserves the existing foundation for future machine integration.
+
+---
+
+# 8. Persistent estimate summary
+
+The live summary replaces the current stationary cost-breakdown panel.
+
+## Collapsed state
+
+```text
+┌─────────────────────────────────┐
+│ Estimate                 $2,811 │
+│ [ Back ]             [ Review ] │
+└─────────────────────────────────┘
+```
+
+## Expanded state
+
+Tapping the amount opens a detailed, scrollable breakdown.
+
+```text
+┌─────────────────────────────────┐
+│ Estimate breakdown           ×  │
+│                                 │
+│ Customer price           $2,811 │
+│                                 │
+│ Foam requirements               │
+│ Closed cell           0.74 sets │
+│ Open cell             0.32 sets │
+│                                 │
+│ Estimated costs                 │
+│ Foam                     $2,541 │
+│ Materials                   $70 │
+│ Labor                      $170 │
+│ Fees                        $30 │
+│                                 │
+│ Estimated profit             $0 │
+│ Estimated margin             0% │
+│                                 │
+│ [ Done ]                        │
+└─────────────────────────────────┘
+```
+
+### Summary behavior
+
+- Recalculate immediately when a valid input changes.
+- Keep the estimate amount visible during pricing and review.
+- Suppress misleading totals when required values are incomplete.
+- Preserve the difference between the calculated amount and a manually adjusted customer quote.
+- Display internal profit and cost information only within the administrator's breakdown.
+- Never display internal financial information on crew screens or customer PDFs.
+
+The summary should remain useful without forcing the estimator to expand it.
+
+---
+
+# 9. Screen four — Review estimate
+
+## Purpose
+
+Let the estimator verify exactly what the customer will receive, make final adjustments and finish the estimate.
+
+### Proposed layout
+
+```text
+┌─────────────────────────────────┐
+│ Review estimate              ⋯  │
+│ ━━━━━━━ ━━━━━━━ ━━━━━━━ ━━━━━━━ │
+│ Customer Measure   Foam   Review│
+│                                 │
+│ John Smith                 Edit │
+│ 123 Main Street                 │
+│                                 │
+│ Building                   Edit │
+│ 40 × 30 × 10 ft                 │
+│                                 │
+│ Estimate                        │
+│ ─────────────────────────────── │
+│ Wall insulation          $1,911 │
+│ Roof insulation            $630 │
+│ Materials                   $70 │
+│ Labor                      $170 │
+│ Trip charge                 $30 │
+│                                 │
+│ ＋ Add line item                │
+│                                 │
+│ Save only           Mark sold   │
+├─────────────────────────────────┤
+│ Total                    $2,811 │
+│ [ Back ] [ Save & download PDF ]│
+└─────────────────────────────────┘
+```
+
+## 9.1 Review presentation
+
+Replace the current collection of expanded line-item forms with a clean customer-facing summary.
+
+Each row displays:
+
+- Line item name.
+- Relevant quantity or short description.
+- Final charge.
+
+Use a single list. Remove the duplicate line-item summary currently rendered below the editor on mobile.
+
+## 9.2 Editing a line item
+
+Tap a row to open its editor.
+
+```text
+┌─────────────────────────────────┐
+│ Edit line item               ×  │
+│                                 │
+│ Item                            │
+│ [ Wall insulation            ]  │
+│                                 │
+│ Description                     │
+│ [                            ]  │
+│ [                            ]  │
+│                                 │
+│ Quantity / coverage             │
+│ [ 1,400 ft²                  ]  │
+│                                 │
+│ Line amount                     │
+│ [ $1,911.00                  ]  │
+│                                 │
+│ Restore calculated amount       │
+│                                 │
+│ [ Cancel ]            [ Apply ] │
+└─────────────────────────────────┘
+```
+
+An edited line amount is a complete line charge. Editing the displayed quantity text must not silently multiply the amount or change warehouse quantities.
+
+### Manual adjustment rules
+
+- Custom lines remain intact when measurements change.
+- Automatically generated lines update when their underlying calculations change.
+- Manually overridden amounts remain intact unless explicitly reset.
+- Identify overridden lines with a small Edited indicator.
+- When an underlying calculation changes, show the recalculated amount next to an existing override.
+- Allow the estimator to keep the override or restore the calculation.
+- Removing a customer-facing charge does not remove the associated planned inventory.
+- Changing inventory quantities must occur through the Materials editor.
+
+This separation is necessary for accurate job costing.
+
+## 9.3 Editing earlier sections
+
+When the estimator taps Edit next to measurements or foam settings:
+
+1. Open the corresponding step with existing information.
+2. Preserve all remaining estimate information.
+3. Change the primary action to **Return to review**.
+4. Recalculate the affected generated lines.
+5. Return directly to review.
+
+The estimator should never have to repeat the entire workflow just to change wall thickness.
+
+## 9.4 Final actions
+
+### Save and download PDF
+
+The primary action.
+
+1. Validate the customer and estimate.
+2. Create or update the saved estimate.
+3. Confirm synchronization with Convex.
+4. Generate the PDF from that same saved estimate.
+5. Initiate the download.
+6. Open the saved estimate detail screen.
+
+If saving succeeds but PDF generation fails, show that the estimate was saved and offer **Retry PDF**. Do not create a second estimate.
+
+### Save only
+
+- Save the estimate without generating a PDF.
+- Keep its status as Draft unless editing an existing job with another status.
+- Show the saved estimate detail screen.
+- Leave inventory unchanged.
+
+### Mark sold
+
+- Preserve the current estimate and its reviewed price.
+- Open work order review.
+- Do not deduct inventory yet.
+- Require explicit work order confirmation before the sale is committed.
+
+Keep the three actions easily accessible. On smaller screens, secondary actions may be placed in a labeled More actions sheet.
+
+---
+
+# 10. Saved estimate redesign
+
+The existing estimate detail screen should function as the job's management screen.
+
+```text
+┌─────────────────────────────────┐
+│ Estimate #A1234           Draft │
+│                                 │
+│ John Smith                      │
+│ 123 Main Street                 │
+│                                 │
+│ Estimate total                  │
+│ $2,811.00                       │
+│                                 │
+│ [ Edit estimate ] [ View PDF ]  │
+│                                 │
+│ Job details                     │
+│ Measurements       2,600 ft²    │
+│ Insulation         2 surfaces   │
+│ Materials          2 items      │
+│ Equipment          None         │
+│                                 │
+│ Financial breakdown             │
+│                                 │
+├─────────────────────────────────┤
+│ [ Jobs ]          [ Mark sold ] │
+└─────────────────────────────────┘
+```
+
+### Status-specific actions
+
+| Status | Primary action | Secondary actions |
+|---|---|---|
+| Draft | Mark sold | Edit estimate, View PDF |
+| Work order without schedule | Schedule job | Edit work order, View PDF |
+| Scheduled work order | Review work order | Edit schedule, View PDF |
+| Completed work order | Review invoice | Crew report, Job details |
+| Invoiced | Manage invoice | View PDF, Payment actions |
+| Paid | View receipt | Job details, Financial summary |
+
+The existing lifecycle tracker belongs here because it represents the customer's job history and current business status.
+
+Editing an existing sold job must preserve its status, original inventory commitment and crew activity.
+
+---
+
+# 11. Draft recovery and data protection
+
+This is one of the most important architectural changes.
+
+## Current problem
+
+The application currently uses its shared calculator state for both company data and active user inputs. The synchronization hook watches application state and automatically pushes changes after a delay.
+
+That means temporary estimating activity and permanent business information are too closely connected.
+
+## Proposed solution
+
+Introduce a dedicated estimate draft state.
+
+```text
+Company workspace
+├── Customers
+├── Saved estimates
+├── Warehouse inventory
+├── Equipment
+├── Company pricing settings
+└── Crew activity
+
+Active estimate draft
+├── Customer selection
+├── Measurements
+├── Additional areas
+├── Foam specifications
+├── Pricing
+├── Materials
+├── Equipment selection
+├── Labor and fees
+├── Customer-facing line edits
+└── Current workflow step
+```
+
+The estimate draft exists independently until explicitly saved.
+
+### Local recovery
+
+- Save changes locally after a short debounce.
+- Flush pending changes when switching steps or backgrounding the application.
+- Scope storage to the authenticated company, user and role.
+- Restore only after the correct account has been identified.
+- Keep unsaved drafts separate from the ordinary company workspace cache.
+- Prevent crew accounts from accessing administrator drafts.
+- Preserve incomplete edits across application refreshes.
+- Remove successfully saved or explicitly discarded draft data.
+
+Allow one active new estimate per user and company, with separate recovery entries for edits to existing estimate IDs.
+
+### Resume experience
+
+```text
+Unfinished estimate
+
+John Smith
+Insulation & pricing
+Last edited 12 minutes ago
+
+[ Resume estimate ]
+
+Start another estimate
+Discard unfinished estimate
+```
+
+Starting another new estimate while one is unfinished must offer Resume or explicit discard before replacing it.
+
+### Save-state language
+
+| Actual condition | Visible message |
+|---|---|
+| Draft persisted locally | Saved on this device |
+| Draft changes pending | Saving draft… |
+| Company save in progress | Saving estimate… |
+| Company save confirmed | Estimate saved |
+| Connection unavailable | Saved on this device · Retry when connected |
+| Conflicting cloud changes | This job changed on another device |
+| Local storage unavailable | Draft recovery unavailable |
+| PDF generation failed after save | Estimate saved · Retry PDF |
+
+Do not claim an estimate has been saved to the company until the server confirms it.
+
+### Concurrent changes
+
+If another office user changes the same estimate while it is being edited:
+
+- Preserve the unfinished local changes.
+- Detect the conflicting saved version.
+- Prevent silent overwrites.
+- Offer a comparison of the changed record and an explicit reload or save-as-new-draft option for unsold estimates.
+- Require refreshing a sold job before applying changes that affect its existing work order.
+
+Warehouse updates from another device must continue to reach the office while an estimate draft is being edited.
+
+---
+
+# 12. Financial calculation and PDF consistency
+
+## 12.1 Establish one source of truth
+
+The application currently calculates the estimate in several places, including the calculator, estimate stage, saved detail screen and PDF generator.
+
+Introduce a shared estimate-pricing function that produces:
+
+- Calculated material requirements.
+- Calculated internal costs.
+- Automatically generated customer lines.
+- Applied manual adjustments.
+- Final customer total.
+- Estimated profit.
+- Estimated margin.
+
+Use this output consistently across the mobile estimator, desktop estimator, estimate detail and PDF.
+
+### Data structure changes
+
+| Data | Responsibility |
+|---|---|
+| `EstimateDraft` | Temporary job inputs and editing state |
+| `EstimateStep` | Customer, measurements, pricing or review |
+| `EstimateLineOverride` | User changes to generated customer lines |
+| `EstimatePricingSummary` | Calculated costs, generated lines and final quote |
+| `EstimateRecord.totalValue` | Authoritative saved customer quote |
+| `EstimateRecord.estimateLines` | Final customer-facing breakdown |
+| `EstimateRecord.materials` | Detailed planned consumption |
+| `EstimateRecord.materialCommitment` | Server-controlled original inventory deduction |
+
+Add optional metadata to distinguish generated lines from manual overrides. Keep existing saved records readable without a destructive migration.
+
+### Rounding rules
+
+- Use full calculation precision internally.
+- Round displayed financial line amounts to cents.
+- Sum the finalized line amounts in cents for the customer total.
+- Do not recalculate chemical cost from prematurely rounded foam-set quantities.
+- Preserve the existing inventory quantity precision.
+- Display the same final quote everywhere.
+
+## 12.2 Verified example calculation
+
+I ran the current calculation engine against a synthetic building estimate to establish a regression test.
+
+### Job inputs
+
+| Input | Value |
+|---|---:|
+| Building length | 40 ft |
+| Building width | 30 ft |
+| Wall height | 10 ft |
+| Roof pitch | Flat |
+| Wall insulation | 2 in closed cell |
+| Roof insulation | 4 in open cell |
+| Waste | 5% |
+| Labor | 2 hours |
+| Labor rate | $85 |
+| Trip charge | $30 |
+| Additional materials | $70 |
+
+### Expected calculated quantities
+
+| Measurement | Result |
+|---|---:|
+| Wall coverage | 1,400 ft² |
+| Roof coverage | 1,200 ft² |
+| Closed-cell board feet | 2,940 |
+| Open-cell board feet | 5,040 |
+| Displayed closed-cell sets | 0.74 |
+| Displayed open-cell sets | 0.32 |
+
+### Expected customer estimate under cost-plus pricing
+
+| Line item | Amount |
+|---|---:|
+| Wall insulation | $1,911 |
+| Roof insulation | $630 |
+| Materials | $70 |
+| Labor | $170 |
+| Trip charge | $30 |
+| **Total** | **$2,811** |
+
+The existing review implementation creates the additional supply lines with zero-dollar amounts. This test exposes a **$70 discrepancy**.
+
+### Expected square-foot pricing
+
+Using synthetic test rates of $2 per wall square foot and $3 per roof square foot:
+
+| Line item | Amount |
+|---|---:|
+| Walls | $2,800 |
+| Roof | $3,600 |
+| Materials | $70 |
+| Trip charge | $30 |
+| **Total** | **$6,500** |
+
+Both test cases must match across every customer-facing screen and the generated PDF.
+
+## 12.3 PDF improvements
+
+- Generate the PDF from the saved estimate snapshot.
+- Use its actual building mode, measurements and surface adjustments.
+- Eliminate the generic Saved Record project description.
+- Preserve the final edited customer lines.
+- Group additional inventory under Materials.
+- Keep internal costs, profit, waste calculations and machine information private.
+- Preserve the existing company branding and pricing visibility settings.
+- Properly handle long descriptions and multiple pages.
+- Regenerate existing estimates from their saved values without silently applying current company costs.
+
+---
+
+# 13. Work order handoff and inventory protection
+
+The estimating redesign must preserve the inventory workflow already established.
+
+## Required inventory lifecycle
+
+```text
+Estimate created
+       │
+       ▼
+Estimate saved              Inventory unchanged
+       │
+       ▼
+Estimate reviewed           Inventory unchanged
+       │
+       ▼
+Mark sold                   Inventory unchanged
+       │
+       ▼
+Confirm work order          Deduct planned materials
+       │
+       ▼
+Crew starts job             Inventory unchanged
+       │
+       ▼
+Crew records usage          Usage recorded
+       │
+       ▼
+Crew completes job          Reconcile difference
+```
+
+### Example
+
+| Material | Starting stock | Estimated | After sale | Actual used | Final stock |
+|---|---:|---:|---:|---:|---:|
+| Closed-cell foam | 10 | 2 | 8 | 1.5 | 8.5 |
+| Open-cell foam | 8 | 1 | 7 | 1.25 | 6.75 |
+| Plastic rolls | 20 | 4 | 16 | 3 | 17 |
+| Tape | 50 | 6 | 44 | 8 | 42 |
+
+The original commitment is deducted once. Completion reconciles the difference across every tracked material.
+
+### Work order confirmation interface
+
+Before confirming a sale, show a compact summary of planned material commitments.
+
+```text
+Confirm work order
+
+John Smith
+
+Planned inventory deduction
+
+Closed-cell foam       2.00 sets
+Open-cell foam         1.00 sets
+Plastic sheeting       4 rolls
+Tape                   6 rolls
+
+Confirming this work order will
+deduct these materials.
+
+[ Back ]      [ Confirm sale ]
+```
+
+This summary should appear inside the existing work order review, avoiding an additional confirmation screen.
+
+### Safeguards
+
+- Preserve Convex's existing atomic sale and inventory adjustment.
+- Keep inventory calculations server-controlled.
+- Disable repeated confirmation while a request is pending.
+- Preserve the estimate's reviewed customer price during conversion.
+- Preserve individual warehouse IDs and material quantities.
+- Maintain the distinction between customer pricing lines and crew instructions.
+- Prevent work order edits from causing a second inventory deduction.
+- Preserve completed crew usage and existing financial records.
+- Retain cancellation and correction behavior.
+- Do not deduct inventory when generating or regenerating PDFs.
+
+The quote redesign must not change the existing crew completion protocol.
+
+---
+
+# 14. Mobile interaction and accessibility requirements
+
+## Keyboard management
+
+The mobile keyboard is a major part of the estimating experience.
+
+- Use appropriate decimal, numeric, telephone and email keyboards.
+- Keep focused fields and validation messages visible.
+- Move the footer into the document flow when necessary to avoid keyboard overlap.
+- Support keyboard Next and Done actions.
+- Avoid automatic keyboard opening when moving between unrelated screens.
+- Prevent mobile browser input zoom caused by undersized text.
+- Preserve entered values when dismissing the keyboard.
+
+## Bottom sheets
+
+All estimate-related sheets should share the same component and behavior.
+
+- Open from the bottom.
+- Maximum height around 90% of the available viewport.
+- Scroll internally for long lists.
+- Preserve the parent's scroll position.
+- Clearly labeled title and close button.
+- Cancel and Apply actions.
+- Temporarily stage edits until Apply.
+- Return focus to the originating control.
+- Support the browser Back action and Escape.
+- Confirm before discarding substantial unapplied edits.
+- Prevent interaction with the underlying screen while open.
+
+## Feedback
+
+- Use inline validation for correctable field errors.
+- Use a short confirmation message for successful saves.
+- Use persistent messages for failed saves or synchronization conflicts.
+- Avoid routine browser alerts and prompts.
+- Prevent double taps from creating duplicate records.
+- Use short transitions of approximately 180–220 milliseconds.
+- Respect reduced-motion preferences.
+
+## Long and complex jobs
+
+Some estimates will legitimately require more information.
+
+For jobs with many additional areas or materials:
+
+- Show the number of selected items and combined amount.
+- Keep the complete list inside its corresponding editor.
+- Provide search where the list becomes lengthy.
+- Keep navigation and total visible.
+- Avoid expanding the primary estimating screen with every added item.
+
+A job with twenty supplies should have essentially the same main estimating screen height as a job with two supplies.
+
+---
+
+# 15. Implementation architecture
+
+The existing calculator has grown into a large component responsible for multiple unrelated operations. Break it into focused components while preserving the existing application stack.
+
+## Proposed component structure
+
+```text
+components/
+└── estimate/
+    ├── EstimateWizard
+    ├── EstimateHeader
+    ├── EstimateProgress
+    ├── EstimateActionBar
+    ├── EstimateLiveSummary
+    │
+    ├── steps/
+    │   ├── CustomerStep
+    │   ├── MeasurementStep
+    │   ├── PricingStep
+    │   └── ReviewStep
+    │
+    ├── sheets/
+    │   ├── CustomerSheet
+    │   ├── AdditionalAreaSheet
+    │   ├── LaborFeesSheet
+    │   ├── MaterialsSheet
+    │   ├── MaterialEditorSheet
+    │   ├── EquipmentSheet
+    │   ├── AdvancedSettingsSheet
+    │   ├── CostBreakdownSheet
+    │   └── EstimateLineSheet
+    │
+    └── shared/
+        ├── BottomSheet
+        ├── MeasurementInput
+        ├── CurrencyInput
+        ├── QuantityInput
+        └── SummaryRow
+```
+
+### Supporting logic
+
+| Module | Responsibility |
+|---|---|
+| `useEstimateDraft` | Initialize, update, validate and restore unfinished estimates |
+| `useEstimateNavigation` | Manage step navigation, direct editing and Back behavior |
+| `estimatePricing` | Generate consistent priced estimate lines and totals |
+| `estimateDraftStore` | Account-scoped device recovery |
+| `estimateValidation` | Shared step and final validation |
+| Existing calculator helpers | Geometry, board feet, foam consumption and existing cost formulas |
+| Existing estimate service | Confirmed saves, record loading and work order conversion |
+| Existing PDF generator | Render the finalized document snapshot |
+
+Reuse the current React, TypeScript, Tailwind, Lucide and Convex setup. A new UI framework, routing framework or backend migration is unnecessary.
+
+## Data flow
+
+```text
+User input
+    │
+    ▼
+Isolated estimate draft
+    │
+    ├── Local recovery
+    │
+    ▼
+Existing calculation engine
+    │
+    ▼
+Shared estimate pricing
+    │
+    ├── Live estimate summary
+    ├── Review screen
+    ├── Internal cost breakdown
+    │
+    ▼
+Explicit save
+    │
+    ▼
+Confirmed Convex record
+    │
+    ├── Saved estimate
+    ├── Customer PDF
+    └── Work order conversion
+```
+
+### Synchronization changes
+
+- Keep draft edits outside the company-wide automatic synchronization loop.
+- Use the current confirmed workspace revision for explicit saves.
+- Serialize saves through the existing synchronization queue.
+- Merge the finalized estimate into the latest workspace snapshot.
+- Preserve unrelated company, warehouse and crew activity.
+- Reuse a stable estimate ID throughout the save and retry process.
+- Keep the existing inventory confirmation request contract.
+- Preserve existing backend authorization boundaries.
+
+No new external API or third-party service is required.
+
+---
+
+# 16. Implementation sequence
+
+## Phase 1 — Data and calculation foundation
+
+Complete before changing the primary estimating interface.
+
+- Introduce isolated estimate draft state.
+- Fix new-estimate initialization.
+- Prevent previous-job data from carrying over.
+- Implement account-scoped local recovery.
+- Centralize customer pricing and line generation.
+- Correct the inventory pricing discrepancy.
+- Add regression tests for existing calculation behavior.
+- Verify saved estimates remain compatible.
+
+**Completion requirement:** The calculator, generated lines, saved quote and PDF agree on the same price.
+
+## Phase 2 — Mobile estimating framework
+
+- Build the four-step navigation.
+- Create the compact header.
+- Create the shared bottom action bar.
+- Implement shared bottom sheets.
+- Handle safe areas and keyboard behavior.
+- Connect all new-estimate entry points.
+- Implement resume and discard behavior.
+
+**Completion requirement:** A user can navigate through the entire workflow and return without losing entered information.
+
+## Phase 3 — Customer and measurement workflow
+
+- Replace the customer dropdown.
+- Implement customer search and creation.
+- Build all three measurement modes.
+- Implement blank measurement defaults.
+- Add conditional fields.
+- Add additional-area editing.
+- Connect the live coverage calculations.
+
+**Completion requirement:** All existing measurement scenarios produce equivalent geometry with the new interface.
+
+## Phase 4 — Insulation, pricing and materials
+
+- Implement conditional foam controls.
+- Add pricing mode selection.
+- Add labor and fee editing.
+- Add warehouse search and material editing.
+- Add equipment selection.
+- Add advanced settings.
+- Connect live estimate and internal cost breakdowns.
+
+**Completion requirement:** Standard jobs can be priced without opening optional editors.
+
+## Phase 5 — Review and saved estimates
+
+- Implement the compact customer-facing review.
+- Add editable line sheets.
+- Preserve manual adjustments.
+- Implement direct section editing.
+- Integrate confirmed saves and PDF generation.
+- Redesign saved estimate detail.
+- Connect work order review with the finalized estimate.
+
+**Completion requirement:** A user can create, save, reopen, edit, download and convert an estimate without duplicated information or inconsistent totals.
+
+## Phase 6 — Regression testing and deployment
+
+- Run TypeScript, build and existing automated tests.
+- Add estimate-specific regression tests.
+- Validate mobile layouts.
+- Verify inventory and work order invariants.
+- Check installed-app update behavior.
+- Remove superseded mobile estimating code after parity is verified.
+- Publish through the existing GitHub-to-Vercel deployment pipeline.
+
+---
+
+# 17. Testing and acceptance criteria
+
+## Functional testing
+
+| Test | Required result |
+|---|---|
+| Create estimate with existing customer | Customer selected with one tap |
+| Create estimate with new customer | Name alone is sufficient |
+| Start a second estimate | No previous dimensions, areas, labor or materials |
+| Change full building to walls only | Irrelevant inputs disappear |
+| Add a roof area to walls-only job | Roof configuration becomes available |
+| Enter decimal dimensions | Values remain accurate |
+| Change insulation thickness | Foam requirements and cost update |
+| Switch pricing modes | Existing measurements and materials remain |
+| Add warehouse materials | Customer price reflects combined materials |
+| Edit a customer-facing price | Inventory quantities remain unchanged |
+| Change measurements after manual pricing | Manual overrides are preserved and identified |
+| Navigate backward from review | No entered information disappears |
+| Close application halfway through | Resume available after reopening |
+| Save during network failure | Recovery retained and error displayed |
+| Retry a failed save | No duplicate estimate |
+| Double-tap Save | One saved estimate |
+| Regenerate a PDF | Same saved quote and no inventory change |
+| Open an older estimate | Original values remain intact |
+| Mark sold and cancel review | Inventory unchanged |
+| Confirm sale twice | Inventory deducted once |
+| Crew uses fewer materials | Difference returned to inventory |
+| Crew uses additional materials | Difference deducted |
+| Crew corrects previously recorded usage | Only the new difference is applied |
+
+## Mobile layout testing
+
+| Device size | Primary concern |
+|---|---|
+| 320 × 568 | Minimum usable screen |
+| 375 × 667 | Older and smaller phones |
+| 390 × 844 | Standard iPhone-sized layout |
+| 412 × 915 | Large Android layout |
+| 430 × 932 | Large phone and thumb reach |
+| 768 × 1024 | Tablet navigation and forms |
+| 1280 × 800 | Desktop regression |
+
+Verify normal browser mode, installed PWA mode, landscape orientation, enlarged text and keyboard-open behavior.
+
+## Measurable UX targets
+
+| Metric | Target |
+|---|---|
+| Primary estimating steps | 4 maximum |
+| Standard job entry | Zero mandatory optional sheets |
+| Existing customer selection | 1 tap |
+| Access to editable prior step | 1 tap |
+| Access to detailed cost breakdown | 1 tap |
+| Standard job mandatory scrolling | No more than one viewport of content per step at 390 × 844 where practical |
+| Interactive control size | 48px minimum |
+| Primary action size | 52px minimum |
+| Duplicate customer-facing line lists | 0 |
+| Horizontal page overflow | 0 |
+| Lost draft data from ordinary navigation | 0 |
+| Unintended inventory deductions | 0 |
+| Customer-facing pricing discrepancies | $0.00 |
+
+---
+
+# 18. Scope boundaries
+
+The first redesign includes:
+
+- Mobile estimating.
+- Customer selection and creation within estimating.
+- Existing estimate editing.
+- Local unfinished estimate recovery.
+- Material and equipment selection.
+- Pricing accuracy.
+- Customer PDF consistency.
+- Saved estimate details.
+- Work order conversion and inventory confirmation.
+
+The following features remain outside this release:
+
+- A complete crew dashboard redesign.
+- Spray machine hardware communication.
+- Automatic machine telemetry.
+- GPS or employee location tracking.
+- A complete scheduling redesign.
+- A complete invoicing redesign.
+- Payment processing.
+- New pricing formulas or automatic markup policies.
+- A database or authentication platform replacement.
+
+The redesign will preserve the data structures and material identities necessary for future machine integration and accurate job costing.
+
+---
+
+## 19. Final expected experience
+
+A contractor arrives at a customer's building.
+
+1. Opens RFED and selects the customer.
+2. Enters the building measurements.
+3. Selects foam types and thicknesses.
+4. Adds any necessary labor and materials.
+5. Immediately sees the estimated price and foam requirements.
+6. Reviews the customer-facing estimate.
+7. Saves and downloads the PDF.
+8. Converts the estimate into a work order if the customer accepts.
+
+At no point should the contractor have to scroll through equipment lists, warehouse forms, repeated pricing summaries or unrelated job-management controls simply to calculate a standard estimate.
+
+**The design priority is speed in the field, accurate pricing and reliable inventory tracking.**
+
+This is a planning document for review. No repository files, live data or deployments have been changed.

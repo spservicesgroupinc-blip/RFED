@@ -97,6 +97,65 @@ export const useSync = () => {
     }
   }, [session, dispatch]);
 
+  const commitSnapshot = useCallback(
+    async (snapshot: CalculatorState): Promise<{ ok: boolean; error?: string }> => {
+      if (changingOrder.current) {
+        return { ok: false, error: 'Another save is currently in progress. Please try again.' };
+      }
+      if (!session?.spreadsheetId || session.role !== 'admin') {
+        return { ok: false, error: 'Only administrators can save estimates.' };
+      }
+      if (!hasCloudHydratedRef.current || revision.current === undefined) {
+        return {
+          ok: false,
+          error: 'Cloud connection is not ready yet. Your draft is saved on this device.',
+        };
+      }
+
+      if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
+      dispatch({ type: 'SET_SYNC_STATUS', payload: 'syncing' });
+
+      const task = pending.current.then(async (): Promise<{ ok: boolean; error?: string }> => {
+        if (
+          !session?.spreadsheetId ||
+          session !== currentSession.current ||
+          !hasCloudHydratedRef.current ||
+          revision.current === undefined
+        ) {
+          return { ok: false, error: 'Workspace session changed. Please retry.' };
+        }
+        try {
+          const next = await syncUp(snapshot, session.spreadsheetId, revision.current);
+          if (currentSession.current !== session) {
+            return { ok: false, error: 'Session changed during save.' };
+          }
+          revision.current = next.syncRevision;
+          const saved: CalculatorState = { ...snapshot, warehouse: next.warehouse };
+          const serialized = JSON.stringify(saved);
+          lastSyncedStateRef.current = serialized;
+          writeScopedCache(session, serialized);
+          dispatch({ type: 'UPDATE_DATA', payload: saved });
+          dispatch({ type: 'SET_SYNC_STATUS', payload: 'success' });
+          setTimeout(() => dispatch({ type: 'SET_SYNC_STATUS', payload: 'idle' }), 3000);
+          return { ok: true };
+        } catch (err: any) {
+          const message =
+            typeof err?.data === 'string'
+              ? err.data
+              : err?.message || 'Could not confirm save with Convex. Your draft is safe on this device.';
+          if (currentSession.current === session) {
+            dispatch({ type: 'SET_SYNC_STATUS', payload: 'error' });
+          }
+          return { ok: false, error: message };
+        }
+      });
+
+      pending.current = task.then(() => {});
+      return await task;
+    },
+    [session, dispatch]
+  );
+
   // 1. Clean up legacy caches and reset hydration flag when signed out
   useEffect(() => {
     purgeLegacyOfflineCaches();
@@ -330,6 +389,7 @@ export const useSync = () => {
   return {
     savingOrder,
     pushSnapshot,
+    commitSnapshot,
     handleManualSync,
     forceRefresh,
     cloudLoadError,

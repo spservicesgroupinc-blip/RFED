@@ -267,33 +267,79 @@ export const WorkOrderStage: React.FC<WorkOrderStageProps> = ({
         </div>
 
         {/* Sidebar Summary */}
-        <div className="space-y-6">
-            <div className="bg-slate-900 text-white p-6 rounded-2xl shadow-lg">
-                <h3 className="text-xs font-black text-slate-400 uppercase tracking-widest mb-4">Customer Info</h3>
-                <div className="space-y-4">
+        <div className="space-y-5">
+            <div className="bg-[#111113] text-white p-5 rounded-2xl">
+                <h3 className="text-sm font-bold text-[#cfc7bc] mb-3">Customer</h3>
+                <div className="space-y-3">
                     <div className="flex items-start gap-3">
-                        <User className="w-5 h-5 text-brand mt-0.5" />
+                        <User className="w-5 h-5 text-[#D4AF37] mt-0.5 shrink-0" />
                         <div>
                             <div className="font-bold text-lg">{state.customerProfile.name || 'Unknown'}</div>
-                            <div className="text-sm text-slate-400">{state.customerProfile.phone}</div>
+                            {state.customerProfile.phone && (
+                              <div className="text-sm text-[#cfc7bc]">{state.customerProfile.phone}</div>
+                            )}
                         </div>
                     </div>
                     <div className="flex items-start gap-3">
-                        <MapPin className="w-5 h-5 text-brand mt-0.5" />
-                        <div className="text-sm font-medium text-slate-300 leading-relaxed">
-                            {state.customerProfile.address || 'No Address'}<br/>
-                            {state.customerProfile.city} {state.customerProfile.state} {state.customerProfile.zip}
+                        <MapPin className="w-5 h-5 text-[#D4AF37] mt-0.5 shrink-0" />
+                        <div className="text-sm text-[#cfc7bc] leading-relaxed">
+                            {state.customerProfile.address || 'No Address'}
+                            {(state.customerProfile.city || state.customerProfile.state || state.customerProfile.zip) && (
+                              <>
+                                <br/>
+                                {state.customerProfile.city} {state.customerProfile.state} {state.customerProfile.zip}
+                              </>
+                            )}
                         </div>
                     </div>
                 </div>
             </div>
 
+            {/* Planned Inventory Deduction Summary (Section 13) */}
+            <div className="bg-white p-5 rounded-2xl border border-[#dfd9d0] space-y-3">
+                <h3 className="text-base font-bold text-[#141211]">
+                  Planned inventory deduction
+                </h3>
+                <div className="divide-y divide-[#dfd9d0] text-sm tabular-nums">
+                  {results.closedCellSets > 0 && (
+                    <div className="py-2 flex justify-between gap-3">
+                      <span className="text-[#4a443e]">Closed-cell foam</span>
+                      <span className="font-bold text-[#141211]">{results.closedCellSets.toFixed(2)} sets</span>
+                    </div>
+                  )}
+                  {results.openCellSets > 0 && (
+                    <div className="py-2 flex justify-between gap-3">
+                      <span className="text-[#4a443e]">Open-cell foam</span>
+                      <span className="font-bold text-[#141211]">{results.openCellSets.toFixed(2)} sets</span>
+                    </div>
+                  )}
+                  {state.inventory.map((inv, idx) => (
+                    <div key={inv.id || idx} className="py-2 flex justify-between gap-3">
+                      <span className="text-[#4a443e] truncate">
+                        {inv.name}
+                        {!inv.warehouseItemId && <span className="text-xs text-[#615a53]"> (custom)</span>}
+                      </span>
+                      <span className="font-bold text-[#141211] shrink-0">
+                        {inv.quantity} {inv.unit}
+                      </span>
+                    </div>
+                  ))}
+                  {results.closedCellSets === 0 && results.openCellSets === 0 && state.inventory.length === 0 && (
+                    <div className="py-2 text-[#615a53]">No inventory items to deduct.</div>
+                  )}
+                </div>
+                <p className="text-xs text-[#615a53] pt-1">
+                  {isEdit
+                    ? 'Saving edits to this work order will not deduct materials a second time.'
+                    : 'Confirming this work order will atomically deduct these materials from warehouse stock.'}
+                </p>
+            </div>
         </div>
       </div>
       <div className="task-actions">
-        <button onClick={onCancel} disabled={isProcessing} aria-label="Back to estimate">Back</button>
-        <button onClick={handleConfirm} disabled={isProcessing} className="primary">
-          {isProcessing ? <><Loader2 size={18} className="animate-spin" /> Generating…</> : <><HardHat size={18} /> {isEdit ? 'Save work order' : 'Mark sold and create work order'}</>}
+        <button type="button" onClick={onCancel} disabled={isProcessing} aria-label="Back to estimate">Back</button>
+        <button type="button" onClick={handleConfirm} disabled={isProcessing} className="primary">
+          {isProcessing ? <><Loader2 size={18} className="animate-spin" /> Confirming…</> : <><HardHat size={18} /> {isEdit ? 'Save work order' : 'Confirm sale & create work order'}</>}
         </button>
       </div>
     </div>

@@ -2,17 +2,29 @@
 import React, { useMemo, useEffect, useState, useCallback } from 'react';
 import { Loader2, RefreshCw, AlertTriangle } from 'lucide-react';
 import { 
+  CustomerProfile,
+  EstimateDraft,
   EstimateRecord,
+  EstimateStep,
   CalculatorState,
   EquipmentItem,
   InvoiceLineItem,
   UserSession,
+  WarehouseItem,
   WorkspaceContextResult
 } from '../types';
 import { useCalculator, DEFAULT_STATE } from '../context/CalculatorContext';
 import { useSync } from '../hooks/useSync';
 import { useEstimates } from '../hooks/useEstimates';
 import { calculateResults } from '../utils/calculatorHelpers';
+import {
+  createBlankEstimateDraft,
+  createDraftFromEstimateRecord,
+} from '../utils/estimatePricing';
+import {
+  findLatestNewEstimateDraft,
+  loadEstimateDraft,
+} from '../services/estimateDraftStore';
 import { generateEstimatePDF, generateDocumentPDF } from '../utils/pdfGenerator';
 import {
   logoutUser,
@@ -25,7 +37,7 @@ import { clearActiveSession, setActiveSession } from '../services/sessionStore';
 import LoginPage from './LoginPage';
 import { LandingPage, type EntryMode } from './LandingPage';
 import { Layout } from './Layout';
-import { Calculator } from './Calculator';
+import { EstimateWizard } from './estimate/EstimateWizard';
 import { Dashboard } from './Dashboard';
 import { Warehouse } from './Warehouse';
 import { Customers } from './Customers';
@@ -43,8 +55,14 @@ import { EquipmentTracker } from './EquipmentTracker';
 const SprayFoamCalculator: React.FC = () => {
   const { state, dispatch } = useCalculator();
   const { appData, ui, session } = state;
-  const { handleManualSync, forceRefresh, cloudLoadError, savingOrder, pushSnapshot } = useSync();
+  const { handleManualSync, forceRefresh, cloudLoadError, savingOrder, pushSnapshot, commitSnapshot } = useSync();
   const { loadEstimateForEditing, saveEstimate, handleDeleteEstimate, handleMarkPaid, saveCustomer, confirmWorkOrder, createPurchaseOrder } = useEstimates(pushSnapshot);
+
+  const [wizardSession, setWizardSession] = useState<{
+    key: number;
+    initialDraft: EstimateDraft;
+    pendingResumeDraft: EstimateDraft | null;
+  } | null>(null);
 
   const [entryMode, setEntryMode] = useState<EntryMode>('admin');
   const [isRestoringAuth, setIsRestoringAuth] = useState(true);
@@ -156,21 +174,116 @@ const SprayFoamCalculator: React.FC = () => {
     };
   }, [dispatch]);
 
+  // Unified entry point for all estimating flows (New, Customer preselected, PWA shortcut, Edit section)
+  const openEstimateWizard = useCallback(
+    (
+      options:
+        | { mode: 'new'; preselectedCustomer?: CustomerProfile | null; skipResumePrompt?: boolean }
+        | { mode: 'edit'; record: EstimateRecord; step?: EstimateStep }
+    ) => {
+      if (options.mode === 'edit') {
+        const recovered = loadEstimateDraft(session, options.record.id);
+        const baseDraft = createDraftFromEstimateRecord(
+          options.record,
+          appData,
+          options.step || 'review'
+        );
+        const initialDraft: EstimateDraft = recovered
+          ? { ...recovered, step: options.step || recovered.step }
+          : baseDraft;
+        dispatch({ type: 'SET_EDITING_ESTIMATE', payload: options.record.id });
+        setWizardSession({
+          key: Date.now(),
+          initialDraft,
+          pendingResumeDraft: null,
+        });
+        dispatch({ type: 'SET_VIEW', payload: 'calculator' });
+        window.scrollTo({ top: 0, behavior: 'auto' });
+        return;
+      }
+
+      const preselected = options.preselectedCustomer || null;
+      const unfinished =
+        !options.skipResumePrompt && !preselected
+          ? findLatestNewEstimateDraft(session)
+          : null;
+      const initialDraft = createBlankEstimateDraft(appData, preselected);
+      dispatch({ type: 'SET_EDITING_ESTIMATE', payload: null });
+      setWizardSession({
+        key: Date.now(),
+        initialDraft,
+        pendingResumeDraft: unfinished,
+      });
+      dispatch({ type: 'SET_VIEW', payload: 'calculator' });
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    },
+    [appData, dispatch, session]
+  );
+
+  const handlePersistWizardEstimate = useCallback(
+    async (
+      record: EstimateRecord,
+      options: {
+        newCustomer?: CustomerProfile | null;
+        newWarehouseItems?: WarehouseItem[];
+      }
+    ): Promise<{ ok: boolean; error?: string; savedRecord?: EstimateRecord }> => {
+      const existingIdx = appData.savedEstimates.findIndex((e) => e.id === record.id);
+      const updatedEstimates =
+        existingIdx >= 0
+          ? appData.savedEstimates.map((e, i) => (i === existingIdx ? record : e))
+          : [record, ...appData.savedEstimates];
+
+      const updatedCustomers =
+        options.newCustomer && !appData.customers.some((c) => c.id === options.newCustomer!.id)
+          ? [...appData.customers, options.newCustomer]
+          : appData.customers;
+
+      const existingWhIds = new Set(appData.warehouse.items.map((w) => w.id));
+      const addedWhItems = (options.newWarehouseItems || []).filter(
+        (w) => !existingWhIds.has(w.id)
+      );
+      const updatedWarehouse =
+        addedWhItems.length > 0
+          ? { ...appData.warehouse, items: [...appData.warehouse.items, ...addedWhItems] }
+          : appData.warehouse;
+
+      const snapshot: CalculatorState = {
+        ...appData,
+        savedEstimates: updatedEstimates,
+        customers: updatedCustomers,
+        warehouse: updatedWarehouse,
+      };
+
+      const result = await commitSnapshot(snapshot);
+      if (!result.ok) {
+        return { ok: false, error: result.error };
+      }
+
+      dispatch({ type: 'SET_EDITING_ESTIMATE', payload: record.id });
+      dispatch({
+        type: 'SET_NOTIFICATION',
+        payload: { type: 'success', message: 'Estimate saved' },
+      });
+      return { ok: true, savedRecord: record };
+    },
+    [appData, commitSnapshot, dispatch]
+  );
+
   // Handle PWA Shortcuts and Deep Links
   useEffect(() => {
     if (session && ui.isInitialized) {
         const params = new URLSearchParams(window.location.search);
         const action = params.get('action');
         if (action === 'new_estimate') {
-            resetCalculator();
-            dispatch({ type: 'SET_VIEW', payload: 'calculator' });
+            openEstimateWizard({ mode: 'new' });
             window.history.replaceState({}, document.title, window.location.pathname);
         } else if (action === 'warehouse') {
             dispatch({ type: 'SET_VIEW', payload: 'warehouse' });
             window.history.replaceState({}, document.title, window.location.pathname);
         }
     }
-  }, [session, ui.isInitialized]);
+  }, [session, ui.isInitialized, openEstimateWizard, dispatch]);
 
   const handleInstallApp = async () => {
     if (!deferredPrompt) return;
@@ -364,8 +477,7 @@ const SprayFoamCalculator: React.FC = () => {
         setAutoTriggerCustomerModal(true);
         break;
       case 'new_estimate':
-        resetCalculator();
-        dispatch({ type: 'SET_VIEW', payload: 'calculator' });
+        openEstimateWizard({ mode: 'new' });
         break;
       case 'new_invoice':
         setInitialDashboardFilter('work_orders');
@@ -432,6 +544,46 @@ const SprayFoamCalculator: React.FC = () => {
       );
   }
 
+  // Focused mobile-first estimating wizard hides global top/bottom workspace chrome
+  if (ui.view === 'calculator') {
+      const activeWizard = wizardSession || {
+        key: 0,
+        initialDraft: createBlankEstimateDraft(appData),
+        pendingResumeDraft: findLatestNewEstimateDraft(session),
+      };
+      return (
+        <EstimateWizard
+          key={activeWizard.key}
+          session={session}
+          companyState={appData}
+          initialDraft={activeWizard.initialDraft}
+          pendingResumeDraft={activeWizard.pendingResumeDraft}
+          onExit={() => {
+            setWizardSession(null);
+            dispatch({ type: 'SET_VIEW', payload: 'dashboard' });
+          }}
+          onPersistEstimate={handlePersistWizardEstimate}
+          onDownloadPdf={async (record) => {
+            try {
+              await generateEstimatePDF(appData, record.results, record);
+              return { ok: true };
+            } catch (err: any) {
+              return { ok: false, error: err?.message || 'PDF download failed.' };
+            }
+          }}
+          onOpenSavedDetail={(record) => {
+            setWizardSession(null);
+            loadEstimateForEditing(record);
+          }}
+          onProceedToWorkOrder={(record) => {
+            setWizardSession(null);
+            loadEstimateForEditing(record);
+            dispatch({ type: 'SET_VIEW', payload: 'work_order_stage' });
+          }}
+        />
+      );
+  }
+
   return (
     <Layout 
       userSession={session} 
@@ -473,7 +625,7 @@ const SprayFoamCalculator: React.FC = () => {
                 state={appData} 
                 onEditEstimate={handleEditFromDashboard}
                 onDeleteEstimate={handleDeleteEstimate}
-                onNewEstimate={() => { resetCalculator(); dispatch({ type: 'SET_VIEW', payload: 'calculator' }); }}
+                onNewEstimate={() => openEstimateWizard({ mode: 'new' })}
                 onMarkPaid={handleMarkPaid}
                 initialFilter={initialDashboardFilter}
                 onGoToWarehouse={() => dispatch({ type: 'SET_VIEW', payload: 'warehouse' })}
@@ -482,43 +634,23 @@ const SprayFoamCalculator: React.FC = () => {
             />
         )}
 
-        {ui.view === 'calculator' && (
-            <Calculator 
-                state={appData}
-                results={results}
-                editingEstimateId={ui.editingEstimateId}
-                onInputChange={handleInputChange}
-                onSettingsChange={handleSettingsChange}
-                onCustomerSelect={handleCustomerSelect}
-                onInventoryUpdate={updateInventoryItem}
-                onAddInventory={addInventoryItem}
-                onRemoveInventory={removeInventoryItem}
-                onSaveEstimate={(status) => saveEstimate(results, status)}
-                onGeneratePDF={async () => await generateEstimatePDF(appData, results)}
-                onStageWorkOrder={handleStageWorkOrder}
-                onStageInvoice={handleStageInvoice}
-                onStageEstimate={handleStageEstimate} // Pass new handler
-                onBack={() => dispatch({ type: 'SET_VIEW', payload: 'dashboard' })}
-                onAddNewCustomer={customer => {
-                    saveCustomer(customer);
-                    handleInputChange('customerProfile', customer);
-                }}
-                onMarkPaid={handleMarkPaid}
-                onCreateWarehouseItem={handleCreateWarehouseItem}
-            />
-        )}
-
-        {ui.view === 'estimate_detail' && ui.editingEstimateId && (
-            <EstimateDetail 
-                record={appData.savedEstimates.find(e => e.id === ui.editingEstimateId) || ({} as EstimateRecord)}
-                results={results} 
-                onBack={() => dispatch({ type: 'SET_VIEW', payload: 'dashboard' })}
-                onEdit={() => dispatch({ type: 'SET_VIEW', payload: 'calculator' })}
-                onGeneratePDF={async () => await generateEstimatePDF(appData, results, appData.savedEstimates.find(e => e.id === ui.editingEstimateId))}
-                onSold={handleStageWorkOrder}
-                onInvoice={handleStageInvoice}
-            />
-        )}
+        {ui.view === 'estimate_detail' && ui.editingEstimateId && (() => {
+            const detailRecord = appData.savedEstimates.find(e => e.id === ui.editingEstimateId);
+            if (!detailRecord) return null;
+            return (
+              <EstimateDetail 
+                  record={detailRecord}
+                  results={detailRecord.results || results}
+                  companyYields={appData.yields}
+                  companyCosts={appData.costs}
+                  onBack={() => dispatch({ type: 'SET_VIEW', payload: 'dashboard' })}
+                  onEdit={(step) => openEstimateWizard({ mode: 'edit', record: detailRecord, step: step || 'review' })}
+                  onGeneratePDF={async () => await generateEstimatePDF(appData, detailRecord.results || results, detailRecord)}
+                  onSold={handleStageWorkOrder}
+                  onInvoice={handleStageInvoice}
+              />
+            );
+        })()}
 
         {ui.view === 'work_order_stage' && (
             <WorkOrderStage
@@ -527,7 +659,7 @@ const SprayFoamCalculator: React.FC = () => {
                 state={appData}
                 results={results}
                 onUpdateState={handleInputChange}
-                onCancel={() => dispatch({ type: 'SET_VIEW', payload: 'calculator' })}
+                onCancel={() => dispatch({ type: 'SET_VIEW', payload: ui.editingEstimateId ? 'estimate_detail' : 'dashboard' })}
                 onConfirm={handleConfirmWorkOrder} 
             />
         )}
@@ -607,9 +739,7 @@ const SprayFoamCalculator: React.FC = () => {
                 onSaveCustomer={saveCustomer}
                 onArchiveCustomer={archiveCustomer}
                 onStartEstimate={(customer) => { 
-                    resetCalculator(); 
-                    dispatch({ type: 'UPDATE_DATA', payload: { customerProfile: customer } }); 
-                    dispatch({ type: 'SET_VIEW', payload: 'calculator' }); 
+                    openEstimateWizard({ mode: 'new', preselectedCustomer: customer });
                 }}
                 onLoadEstimate={loadEstimateForEditing}
                 autoOpen={autoTriggerCustomerModal}

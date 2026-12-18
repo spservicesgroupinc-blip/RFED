@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Building2,
   ArrowRight,
@@ -49,12 +49,116 @@ const LoginPage: React.FC<LoginPageProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [companyName, setCompanyName] = useState('');
 
+  const popupRef = useRef<Window | null>(null);
+  const pollTimerRef = useRef<number | null>(null);
+  const handledPopupSuccessRef = useRef<boolean>(false);
+
+  const stopPolling = useCallback(() => {
+    if (pollTimerRef.current !== null) {
+      window.clearInterval(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      stopPolling();
+    };
+  }, [stopPolling]);
+
+  const finishAuthHandshake = useCallback(async () => {
+    if (handledPopupSuccessRef.current) return;
+    handledPopupSuccessRef.current = true;
+    stopPolling();
+    popupRef.current = null;
+    setError(null);
+
+    try {
+      const state = await restoreServerSession(true);
+      if (!state.authenticated) {
+        setIsStartingAuth(false);
+        setError('Sign-in completed, but session cookies were blocked. Please allow cookies and try again.');
+        return;
+      }
+      await onAuthReady();
+    } catch (err: any) {
+      setError(err?.message || 'Unable to finish sign-in. Please try again.');
+    } finally {
+      setIsStartingAuth(false);
+    }
+  }, [onAuthReady, stopPolling]);
+
+  useEffect(() => {
+    const handleMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      if (!popupRef.current || event.source !== popupRef.current) return;
+
+      const data = event.data;
+      if (!data || typeof data !== 'object') return;
+
+      if (data.type === 'OAUTH_AUTH_ERROR') {
+        stopPolling();
+        popupRef.current = null;
+        setIsStartingAuth(false);
+        setError(
+          typeof data.error === 'string' && data.error
+            ? data.error
+            : 'Sign-in was cancelled or failed. Please try again.'
+        );
+        return;
+      }
+
+      if (data.type === 'OAUTH_AUTH_SUCCESS') {
+        void finishAuthHandshake();
+      }
+    };
+
+    window.addEventListener('message', handleMessage);
+    return () => {
+      window.removeEventListener('message', handleMessage);
+    };
+  }, [finishAuthHandshake, stopPolling]);
+
   const handleStartWorkosSignIn = async (screenHint: 'sign-in' | 'sign-up') => {
     setError(null);
     setIsStartingAuth(true);
+    handledPopupSuccessRef.current = false;
+
     try {
       const { url } = await getWorkosAuthUrl(screenHint);
-      window.location.assign(url);
+      const popup = window.open(
+        url,
+        'rfe_workos_auth',
+        'width=520,height=680,scrollbars=yes,resizable=yes'
+      );
+
+      if (!popup) {
+        // If running top-level (not embedded in an iframe), fall back to full-page redirect
+        if (window.self === window.top) {
+          window.location.assign(url);
+          return;
+        }
+        setIsStartingAuth(false);
+        setError('Popups are blocked by your browser. Please allow popups and try again.');
+        return;
+      }
+
+      popupRef.current = popup;
+      stopPolling();
+
+      pollTimerRef.current = window.setInterval(async () => {
+        if (!popup.closed) return;
+        stopPolling();
+        popupRef.current = null;
+        if (handledPopupSuccessRef.current) return;
+
+        const restored = await restoreServerSession(false);
+        if (restored.authenticated) {
+          await finishAuthHandshake();
+        } else {
+          setIsStartingAuth(false);
+        }
+      }, 500);
     } catch (err: any) {
       setError(err?.message || 'Unable to start sign-in. Try again.');
       setIsStartingAuth(false);

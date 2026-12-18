@@ -404,5 +404,5 @@ body:has(dialog[open]) { overflow: hidden; }
   .task-actions .primary { flex: 1; font-size: .925rem; }
 }
 @media (max-height: 30rem) {
-  .task-actions { position: static; }
+  .task-actions, .estimate-action-bar { position: static; }
 }

@@ -8,10 +8,26 @@ import {
   getCachedJwtSession,
   getRedirectUri,
   isAllowedRequestOrigin,
+  normalizeBaseUrl,
   OAUTH_STATE_TTL_MS,
   renderOAuthCallbackHtml,
   setCachedJwtSession,
 } from "./oauthHelpers";
+
+test("normalizeBaseUrl strips trailing slashes and whitespace from Convex URLs", () => {
+  assert.equal(
+    normalizeBaseUrl("https://flippant-dachshund-246.convex.cloud/", "https://fallback.example"),
+    "https://flippant-dachshund-246.convex.cloud"
+  );
+  assert.equal(
+    normalizeBaseUrl("  https://flippant-dachshund-246.convex.cloud///  ", "https://fallback.example"),
+    "https://flippant-dachshund-246.convex.cloud"
+  );
+  assert.equal(
+    normalizeBaseUrl(undefined, "https://fallback.example"),
+    "https://fallback.example"
+  );
+});
 
 test("getRedirectUri builds callback URI strictly from APP_URL without trailing slash duplication", () => {
   assert.equal(

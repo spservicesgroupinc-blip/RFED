@@ -77,13 +77,19 @@ export const useEstimates = (pushSnapshot?: (state: CalculatorState, change: Ord
       },
       results: { ...results },
       materials: { openCellSets: results.openCellSets, closedCellSets: results.closedCellSets, inventory: [...appData.inventory], equipment: [...appData.jobEquipment] },
-      totalValue: results.totalCost, 
+      totalValue:
+        extraData?.totalValue !== undefined
+          ? extraData.totalValue
+          : targetStatus === 'Work Order' && existingRecord?.totalValue
+          ? existingRecord.totalValue
+          : results.totalCost,
       wallSettings: { ...appData.wallSettings },
       roofSettings: { ...appData.roofSettings },
       expenses: { ...appData.expenses },
       notes: appData.jobNotes,
       pricingMode: appData.pricingMode,
       sqFtRates: appData.sqFtRates,
+      showPricing: existingRecord?.showPricing ?? appData.showPricing,
       executionStatus: existingRecord?.executionStatus || 'Not Started',
       materialCommitment: existingRecord?.materialCommitment,
       actuals: existingRecord?.actuals,
@@ -91,10 +97,12 @@ export const useEstimates = (pushSnapshot?: (state: CalculatorState, change: Ord
       workOrderSheetUrl: newStatus === 'Work Order' ? 'convex-wo:' + estimateId : existingRecord?.workOrderSheetUrl,
       assignedMemberIds: existingRecord?.assignedMemberIds,
       
-      // Preserve custom lines if not provided in extraData
+      // Preserve custom lines and overrides if not provided in extraData
       invoiceLines: extraData?.invoiceLines || existingRecord?.invoiceLines,
       workOrderLines: extraData?.workOrderLines || existingRecord?.workOrderLines,
       estimateLines: extraData?.estimateLines || existingRecord?.estimateLines,
+      lineOverrides: extraData?.lineOverrides || existingRecord?.lineOverrides,
+      customLines: extraData?.customLines || existingRecord?.customLines,
 
       ...extraData 
     };

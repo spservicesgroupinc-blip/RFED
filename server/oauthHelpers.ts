@@ -32,6 +32,11 @@ export function sha256Hex(value: string): string {
   return crypto.createHash("sha256").update(value, "utf8").digest("hex");
 }
 
+export function normalizeBaseUrl(raw: string | undefined, fallback: string): string {
+  const cleaned = (raw || "").trim().replace(/\/+$/, "");
+  return cleaned || fallback;
+}
+
 export function getAppUrl(envAppUrl?: string): string {
   const deployed = process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL;
   const raw = (envAppUrl ?? process.env.APP_URL ?? (deployed ? "https://" + deployed : "")).trim();

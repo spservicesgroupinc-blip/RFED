@@ -23,6 +23,8 @@ export interface FoamSettings {
 }
 
 export interface AdditionalArea {
+  id?: string;
+  description?: string;
   type: AreaType;
   length: number;
   width: number;
@@ -95,12 +97,116 @@ export interface EstimateExpenses {
   };
 }
 
+export type EstimateStep = 'customer' | 'measurements' | 'pricing' | 'review';
+
+export type EstimateLineSource =
+  | 'wall'
+  | 'roof'
+  | 'materials'
+  | 'labor'
+  | 'trip'
+  | 'fuel'
+  | 'other'
+  | 'custom';
+
 export interface InvoiceLineItem {
   id: string;
   item: string;
   description: string;
   qty: string;
   amount: number;
+  sourceKey?: EstimateLineSource;
+  isEdited?: boolean;
+  calculatedAmount?: number;
+}
+
+export interface EstimateLineOverride {
+  sourceKey: Exclude<EstimateLineSource, 'custom'>;
+  item?: string;
+  description?: string;
+  qty?: string;
+  amount?: number;
+  removed?: boolean;
+  baseCalculatedAmount?: number;
+}
+
+export interface EstimateDraftInputs {
+  length: string;
+  width: string;
+  wallHeight: string;
+  roofPitch: string;
+  pitchFormat: 'rise' | 'deg' | 'flat';
+  wallThickness: string;
+  roofThickness: string;
+  wallWaste: string;
+  roofWaste: string;
+  wallSqFtRate: string;
+  roofSqFtRate: string;
+  manHours: string;
+  laborRate: string;
+  tripCharge: string;
+  fuelSurcharge: string;
+  otherAmount: string;
+}
+
+export interface EstimateDraft {
+  draftId: string;
+  editingEstimateId: string | null;
+  baseVersionSignature?: string;
+  existingStatus?: EstimateRecord['status'];
+  existingRecordSnapshot?: Partial<EstimateRecord>;
+  step: EstimateStep;
+  completedSteps: EstimateStep[];
+  customer: CustomerProfile;
+  isNewCustomer: boolean;
+  mode: CalculationMode;
+  inputs: EstimateDraftInputs;
+  includeGables: boolean;
+  isMetalSurface: boolean;
+  additionalAreas: AdditionalArea[];
+  wallSettings: FoamSettings;
+  roofSettings: FoamSettings;
+  pricingMode: 'level_pricing' | 'sqft_pricing';
+  sqFtRates: { wall: number; roof: number };
+  expenses: EstimateExpenses;
+  inventory: InventoryItem[];
+  jobEquipment: EquipmentItem[];
+  lineOverrides: Record<string, EstimateLineOverride>;
+  customLines: InvoiceLineItem[];
+  showPricing: boolean;
+  jobNotes: string;
+  scheduledDate: string;
+  invoiceDate: string;
+  invoiceNumber: string;
+  paymentTerms: string;
+  updatedAt: string;
+}
+
+export interface EstimatePricingLine extends InvoiceLineItem {
+  sourceKey: EstimateLineSource;
+  isEdited: boolean;
+  calculatedAmount: number;
+  hasRecalculationDelta: boolean;
+}
+
+export interface EstimatePricingSummary {
+  results: CalculationResults;
+  generatedLines: EstimatePricingLine[];
+  finalLines: EstimatePricingLine[];
+  removedGeneratedLines: EstimatePricingLine[];
+  foamCost: number;
+  wallCost: number;
+  roofCost: number;
+  materialsCost: number;
+  laborCost: number;
+  feesCost: number;
+  internalCost: number;
+  calculatedCustomerTotal: number;
+  finalCustomerTotal: number;
+  estimatedProfit: number;
+  estimatedMargin: number;
+  hasManualOverrides: boolean;
+  hasCoverage: boolean;
 }
 
 export interface MaterialUsageLogEntry {
@@ -192,6 +298,8 @@ export interface EstimateRecord {
   materials: {
     openCellSets: number;
     closedCellSets: number;
+    openCellStrokes?: number;
+    closedCellStrokes?: number;
     inventory: InventoryItem[];
     equipment: EquipmentItem[];
   };
@@ -208,13 +316,16 @@ export interface EstimateRecord {
     wall: number;
     roof: number;
   };
+  showPricing?: boolean;
   
   scheduledDate?: string;
   invoiceDate?: string;
   invoiceNumber?: string;
   paymentTerms?: string;
   
-  estimateLines?: InvoiceLineItem[]; 
+  estimateLines?: InvoiceLineItem[];
+  lineOverrides?: Record<string, EstimateLineOverride>;
+  customLines?: InvoiceLineItem[];
   invoiceLines?: InvoiceLineItem[];
   workOrderLines?: InvoiceLineItem[];
   
@@ -250,6 +361,7 @@ export interface EstimateRecord {
   materialCommitment?: Pick<EstimateRecord["materials"], "openCellSets" | "closedCellSets" | "inventory">;
   assignedMemberIds?: string[];
   lastModified?: string;
+  updatedAt?: string;
 }
 
 export interface CalculatorState {

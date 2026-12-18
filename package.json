@@ -8,7 +8,7 @@
     "start": "tsx server.ts --production",
     "build": "vite build --configLoader runner",
     "preview": "npm start",
-    "test": "node --import tsx --test convex/lib/*.test.ts server/*.test.ts",
+    "test": "node --import tsx --test convex/lib/*.test.ts server/*.test.ts utils/*.test.ts",
     "lint": "tsc --noEmit"
   },
   "dependencies": {
