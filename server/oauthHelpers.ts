@@ -1,15 +1,8 @@
 import crypto from "node:crypto";
 
 export const OAUTH_STATE_TTL_MS = 10 * 60 * 1000; // 10 minutes
-export const MAX_PENDING_OAUTH_STATES = 1000;
 export const JWT_REFRESH_BUFFER_MS = 60 * 1000; // Refresh 60s before JWT expiry
 export const MAX_CACHED_JWT_SESSIONS = 500;
-
-export interface PendingOAuthState {
-  nonceHash: string;
-  codeVerifier: string;
-  expiresAt: number;
-}
 
 export interface CachedWorkosUser {
   id: string;
@@ -25,16 +18,8 @@ export interface CachedJwtSession {
 }
 
 const g = globalThis as typeof globalThis & {
-  __rfePendingOAuthStates?: Map<string, PendingOAuthState>;
   __rfeCachedJwtSessions?: Map<string, CachedJwtSession>;
 };
-
-export function getPendingStatesMap(): Map<string, PendingOAuthState> {
-  if (!g.__rfePendingOAuthStates) {
-    g.__rfePendingOAuthStates = new Map<string, PendingOAuthState>();
-  }
-  return g.__rfePendingOAuthStates;
-}
 
 export function getJwtCacheMap(): Map<string, CachedJwtSession> {
   if (!g.__rfeCachedJwtSessions) {
@@ -48,7 +33,8 @@ export function sha256Hex(value: string): string {
 }
 
 export function getAppUrl(envAppUrl?: string): string {
-  const raw = (envAppUrl ?? process.env.APP_URL ?? "").trim();
+  const deployed = process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL;
+  const raw = (envAppUrl ?? process.env.APP_URL ?? (deployed ? "https://" + deployed : "")).trim();
   if (!raw) {
     return `http://localhost:${process.env.PORT || 3000}`;
   }
@@ -75,86 +61,35 @@ export function createOAuthStateWithPkce(now: number = Date.now()): {
   nonce: string;
   codeChallenge: string;
 } {
-  const pending = getPendingStatesMap();
-
-  // Purge expired entries before inserting
-  for (const [key, entry] of pending.entries()) {
-    if (entry.expiresAt <= now) {
-      pending.delete(key);
-    }
-  }
-
-  // Enforce bounded capacity
-  while (pending.size >= MAX_PENDING_OAUTH_STATES) {
-    const oldestKey = pending.keys().next().value;
-    if (!oldestKey) break;
-    pending.delete(oldestKey);
-  }
-
-  const state = crypto.randomBytes(24).toString("base64url");
-  const nonce = crypto.randomBytes(24).toString("base64url");
+  // A different function instance can receive the callback. Only the browser's
+  // short-lived HttpOnly cookie carries the verifier. Never put it in a URL.
   const codeVerifier = crypto.randomBytes(32).toString("base64url");
-  const codeChallenge = crypto
-    .createHash("sha256")
-    .update(codeVerifier, "ascii")
-    .digest("base64url");
-
-  pending.set(state, {
-    nonceHash: sha256Hex(nonce),
-    codeVerifier,
-    expiresAt: now + OAUTH_STATE_TTL_MS,
-  });
-
+  const nonce = `${now + OAUTH_STATE_TTL_MS}.${codeVerifier}`;
+  const state = sha256Hex("rfe-oauth:" + nonce);
+  const codeChallenge = crypto.createHash("sha256").update(codeVerifier, "ascii").digest("base64url");
   return { state, nonce, codeChallenge };
 }
 
+// The handler consumes the cookie on every callback. WorkOS redeems the
+// authorization code only once, including across concurrent function instances.
 export function consumeOAuthStateAndVerifier(
   state: string | undefined,
   nonce: string | undefined,
   now: number = Date.now()
 ): { ok: true; codeVerifier: string } | { ok: false; reason: string } {
-  const cleanState = typeof state === "string" ? state.trim() : "";
-  const cleanNonce = typeof nonce === "string" ? nonce.trim() : "";
-
-  if (!cleanState || !cleanNonce) {
-    return {
-      ok: false,
-      reason: "Missing OAuth state or browser verification cookie. Please try again.",
-    };
+  const match = /^(\d{13})\.([A-Za-z0-9_-]{43})$/.exec(nonce ?? "");
+  if (!match || !state || !/^[a-f0-9]{64}$/.test(state)) {
+    return { ok: false, reason: "Missing sign-in verification. Please start again." };
   }
-
-  const pending = getPendingStatesMap();
-  const entry = pending.get(cleanState);
-  if (!entry) {
-    return {
-      ok: false,
-      reason: "OAuth state was not found or has already been used.",
-    };
+  const expected = Buffer.from(sha256Hex("rfe-oauth:" + nonce), "hex");
+  if (!crypto.timingSafeEqual(expected, Buffer.from(state, "hex"))) {
+    return { ok: false, reason: "Browser verification failed. Please sign in again." };
   }
-
-  // Single-use: consume immediately
-  pending.delete(cleanState);
-
-  if (now > entry.expiresAt) {
-    return {
-      ok: false,
-      reason: "Sign-in request expired. Please start again.",
-    };
+  const expiresAt = Number(match[1]);
+  if (expiresAt <= now || expiresAt > now + OAUTH_STATE_TTL_MS) {
+    return { ok: false, reason: "Sign-in expired. Please start again." };
   }
-
-  const expectedBuf = Buffer.from(entry.nonceHash, "hex");
-  const actualBuf = Buffer.from(sha256Hex(cleanNonce), "hex");
-  if (
-    expectedBuf.length !== actualBuf.length ||
-    !crypto.timingSafeEqual(expectedBuf, actualBuf)
-  ) {
-    return {
-      ok: false,
-      reason: "Browser session verification failed. Please sign in again.",
-    };
-  }
-
-  return { ok: true, codeVerifier: entry.codeVerifier };
+  return { ok: true, codeVerifier: match[2] };
 }
 
 export function setCachedJwtSession(

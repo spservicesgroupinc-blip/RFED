@@ -24,7 +24,7 @@ test("getRedirectUri builds callback URI strictly from APP_URL without trailing 
   );
 });
 
-test("createOAuthStateWithPkce + consumeOAuthStateAndVerifier enforces PKCE S256, nonce binding, and single-use", () => {
+test("createOAuthStateWithPkce + consumeOAuthStateAndVerifier enforces PKCE S256, cookie binding and expiry", () => {
   const now = 1_700_000_000_000;
   const { state, nonce, codeChallenge } = createOAuthStateWithPkce(now);
 
@@ -32,11 +32,11 @@ test("createOAuthStateWithPkce + consumeOAuthStateAndVerifier enforces PKCE S256
   assert.ok(nonce.length >= 24);
   assert.ok(codeChallenge.length >= 40);
 
-  // Wrong nonce fails and consumes state
+  // A valid cookie from a different login must fail
   const wrongNonceBundle = createOAuthStateWithPkce(now);
   const wrongResult = consumeOAuthStateAndVerifier(
     wrongNonceBundle.state,
-    "tampered-nonce",
+    nonce,
     now + 1000
   );
   assert.equal(wrongResult.ok, false);
@@ -52,8 +52,8 @@ test("createOAuthStateWithPkce + consumeOAuthStateAndVerifier enforces PKCE S256
     assert.equal(recomputedChallenge, codeChallenge);
   }
 
-  // Replaying the same state + nonce must fail (single-use)
-  const replayResult = consumeOAuthStateAndVerifier(state, nonce, now + 2000);
+  // A callback without its consumed cookie fails
+  const replayResult = consumeOAuthStateAndVerifier(state, undefined, now + 2000);
   assert.equal(replayResult.ok, false);
 
   // Expired state fails
