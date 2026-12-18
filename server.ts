@@ -20,22 +20,7 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), "dist");
-    app.use(
-      express.static(distDir, {
-        setHeaders(res, filePath) {
-          if (filePath.endsWith(".webmanifest")) {
-            res.setHeader("Content-Type", "application/manifest+json; charset=utf-8");
-            res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
-          } else if (
-            filePath.endsWith(`${path.sep}sw.js`) ||
-            filePath.endsWith(`${path.sep}registerSW.js`)
-          ) {
-            res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
-            res.setHeader("Service-Worker-Allowed", "/");
-          }
-        },
-      })
-    );
+    app.use(express.static(distDir));
     app.get(/^\/(?!api\/|auth\/).*/, (_req, res) => {
       res.sendFile(path.join(distDir, "index.html"));
     });

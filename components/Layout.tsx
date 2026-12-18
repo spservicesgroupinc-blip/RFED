@@ -16,8 +16,7 @@ interface LayoutProps {
   notification: { type: 'success' | 'error', message: string } | null;
   clearNotification: () => void;
   onQuickAction: (action: 'new_estimate' | 'new_customer' | 'new_invoice') => void;
-  installPrompt: boolean;
-  isIOS?: boolean;
+  installPrompt: any;
   onInstall: () => void;
 }
 
@@ -38,7 +37,7 @@ const syncLabels = { idle: 'Ready', syncing: 'Syncing…', error: 'Sync failed',
 
 export const Layout: React.FC<LayoutProps> = ({
   children, userSession, view, setView, syncStatus, onLogout, notification,
-  clearNotification, onQuickAction, installPrompt, isIOS = false, onInstall,
+  clearNotification, onQuickAction, installPrompt, onInstall,
 }) => {
   const createDialog = useRef<HTMLDialogElement>(null);
   const accountDialog = useRef<HTMLDialogElement>(null);
@@ -113,17 +112,7 @@ export const Layout: React.FC<LayoutProps> = ({
         <p role="status">{copyStatus}</p>
         <button onClick={() => { accountDialog.current?.close(); setView('profile'); }}><User /> Company profile</button>
         <button onClick={() => { accountDialog.current?.close(); setView('settings'); }}><Settings /> Settings</button>
-        {installPrompt && (
-          <button
-            type="button"
-            onClick={() => {
-              accountDialog.current?.close();
-              onInstall();
-            }}
-          >
-            <Download /> {isIOS ? 'Add to iPhone Home Screen' : 'Install Foam Pro'}
-          </button>
-        )}
+        {installPrompt && <button onClick={onInstall}><Download /> Install Foam Pro</button>}
         <button onClick={onLogout}><LogOut /> Sign out</button>
       </dialog>
     </div>

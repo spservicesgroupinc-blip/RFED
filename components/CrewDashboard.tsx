@@ -18,8 +18,7 @@ interface CrewDashboardProps {
   onLogout: () => void;
   syncStatus: string;
   onSync: () => Promise<void>;
-  installPrompt: boolean;
-  isIOS?: boolean;
+  installPrompt: any;
   onInstall: () => void;
 }
 
@@ -33,7 +32,7 @@ const isSafeHttpsUrl = (url?: string): boolean => {
   }
 };
 
-export const CrewDashboard: React.FC<CrewDashboardProps> = ({ state, session, onLogout, syncStatus, onSync, installPrompt, isIOS = false, onInstall }) => {
+export const CrewDashboard: React.FC<CrewDashboardProps> = ({ state, session, onLogout, syncStatus, onSync, installPrompt, onInstall }) => {
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [showHistory, setShowHistory] = useState(false);
   const [isDeviceLocked, setIsDeviceLocked] = useState(false);
@@ -657,13 +656,7 @@ export const CrewDashboard: React.FC<CrewDashboardProps> = ({ state, session, on
                         </div>
                     </div>
                     {installPrompt && (
-                        <button
-                            type="button"
-                            onClick={onInstall}
-                            aria-label={isIOS ? 'Add to iPhone Home Screen' : 'Install App'}
-                            title={isIOS ? 'Add to iPhone Home Screen' : 'Install App'}
-                            className="min-w-[44px] min-h-[44px] p-2 bg-emerald-500/20 text-emerald-400 rounded-xl hover:bg-emerald-500/40 transition-colors flex items-center justify-center"
-                        >
+                        <button onClick={onInstall} className="p-2 bg-emerald-500/20 text-emerald-400 rounded-xl hover:bg-emerald-500/40 transition-colors" title="Install App">
                             <Download className="w-5 h-5" />
                         </button>
                     )}
