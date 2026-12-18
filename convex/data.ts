@@ -1,5 +1,6 @@
 import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
+import { adjustStock, captureUsage, completionVersion, getActualUsage, hasFieldWork, quantity, requireOpenJob } from "./lib/inventory";
 import { computeJobFinancials, round2 } from "./lib/helpers";
 import {
   canCrewAccessEstimate,
@@ -35,7 +36,12 @@ export const syncDown = query({
         .filter((e: any) => canCrewAccessEstimate(e, member))
         .map((e: any) => sanitizeEstimateForCrew(e));
 
+      const supplies = crewEstimates.length ? await ctx.db.query("warehouseItems")
+        .withIndex("by_company", q => q.eq("companyId", member.companyId)).collect() : [];
       return {
+        supplyOptions: supplies.filter(row => row.name.trim()).map(row => ({
+          id: row.clientId, name: row.name, unit: row.unit,
+        })),
         syncRevision: company.syncRevision ?? 0,
         companyProfile: sanitizeCompanyProfileForCrew(company),
         savedEstimates: crewEstimates,
@@ -154,6 +160,14 @@ export function mergeEstimateForSync(
   updatedAt: number;
 } {
   const merged = { ...inc };
+  // Workspace saves may change the plan, never the sale or crew's measurements.
+  for (const field of ["materialCommitment", "completionVersion", "inventoryProcessed", "actuals"]) {
+    if (prev?.record?.[field] !== undefined) merged[field] = prev.record[field];
+    else delete merged[field];
+  }
+  if (merged.executionStatus === "Completed" && prev?.record?.executionStatus !== "Completed") {
+    merged.executionStatus = prev?.record?.executionStatus ?? "Not Started";
+  }
   const validStatuses = new Set([
     "Draft",
     "Work Order",
@@ -177,7 +191,7 @@ export function mergeEstimateForSync(
     }
     if (exist.status === "Paid") {
       merged.status = "Paid";
-      if (exist.financials && !merged.financials) {
+      if (exist.financials) {
         merged.financials = exist.financials;
       }
     }
@@ -230,6 +244,12 @@ export const syncUp = mutation({
     workspaceId: v.id("companies"),
     expectedRevision: v.number(),
     allowEmptyCollectionDeletes: v.optional(v.boolean()),
+    // Reject pre-migration clients that already subtracted stock in the browser.
+    inventoryProtocol: v.literal(2),
+    orderChange: v.optional(v.object({
+      kind: v.union(v.literal("confirm"), v.literal("delete")),
+      id: v.string(),
+    })),
   },
   handler: async (ctx, args) => {
     const member = await requireMember(ctx, "admin");
@@ -245,7 +265,53 @@ export const syncUp = mutation({
       );
     }
 
-    const incoming = args.state || {};
+    const incoming = { ...args.state };
+    const change = args.orderChange;
+    const estimates = await ctx.db.query("estimates")
+      .withIndex("by_company", q => q.eq("companyId", member.companyId)).collect();
+    const saved = new Map(estimates.map(row => [row.clientId, row]));
+    const commitments = new Map<string, ReturnType<typeof captureUsage>>();
+    const warehouse = incoming.warehouse;
+    if (change && !warehouse) throw new ConvexError("Load warehouse stock before changing a job.");
+    if (change?.kind === "delete") {
+      const row = saved.get(change.id);
+      if (!row || incoming.savedEstimates?.some((item: any) => item.id === change.id)) {
+        throw new ConvexError("Job changed. Reload your workspace.");
+      }
+      if (row.record.executionStatus === "In Progress") {
+        throw new ConvexError("Complete the job with its actual usage before deleting it.");
+      }
+      if (!completionVersion(row.record) && hasFieldWork(row.record)) {
+        const committed = row.record.materialCommitment ?? captureUsage(row.record.materials, warehouse.items, true);
+        incoming.warehouse = adjustStock(warehouse, committed);
+      }
+      await ctx.db.delete(row._id);
+    }
+
+    const seen = new Set<string>();
+    for (const item of incoming.savedEstimates ?? []) {
+      if (!item?.id || seen.has(item.id)) throw new ConvexError("Invalid or duplicate job.");
+      seen.add(item.id);
+      const prior = saved.get(item.id)?.record;
+      const confirming = change?.kind === "confirm" && change.id === item.id;
+      if (confirming && item.status !== "Work Order") throw new ConvexError("Invalid work order.");
+      if (item.status === "Work Order" && prior?.status !== "Work Order") {
+        if (!confirming || prior?.materialCommitment || (prior && prior.status !== "Draft")) {
+          throw new ConvexError("Confirm a draft estimate to create a work order.");
+        }
+        const committed = captureUsage(item.materials, warehouse.items);
+        commitments.set(item.id, committed);
+        incoming.warehouse = adjustStock(warehouse, undefined, committed);
+      } else if (prior?.status === "Work Order") {
+        if (item.status === "Draft") throw new ConvexError("A sold job cannot return to draft.");
+        if (!prior.materialCommitment && !completionVersion(prior)) {
+          // Existing orders were deducted by the old app. Freeze the last
+          // persisted estimate before accepting edits, without deducting again.
+          commitments.set(item.id, captureUsage(prior.materials, warehouse.items, true));
+        }
+      }
+    }
+    if (change?.kind === "confirm" && !seen.has(change.id)) throw new ConvexError("Missing work order.");
     const allowEmptyDeletes = Boolean(args.allowEmptyCollectionDeletes);
     const now = Date.now();
 
@@ -285,13 +351,7 @@ export const syncUp = mutation({
         closedCellSets: round2(incoming.warehouse.closedCellSets),
       };
     }
-    if (incoming.lifetimeUsage) {
-      companyPatch.lifetimeUsage = {
-        openCell: round2(incoming.lifetimeUsage.openCell),
-        closedCell: round2(incoming.lifetimeUsage.closedCell),
-      };
-    }
-
+    // Lifetime consumption is derived exclusively from completed jobs.
     await ctx.db.patch(member.companyId, companyPatch);
 
     // 2. Sync warehouse items (protected against accidental empty-array wipe)
@@ -300,6 +360,23 @@ export const syncUp = mutation({
         .query("warehouseItems")
         .withIndex("by_company", (q) => q.eq("companyId", member.companyId))
         .collect();
+      const stockUnits = new Map<string, string>();
+      for (const item of incoming.warehouse.items) {
+        if (!item?.id || stockUnits.has(item.id) || !Number.isFinite(item.quantity)) {
+          throw new ConvexError("Check warehouse items for missing quantities or duplicate IDs.");
+        }
+        stockUnits.set(item.id, item.unit);
+      }
+      for (const row of estimates) {
+        if (change?.kind === "delete" && change.id === row.clientId) continue;
+        if (!hasFieldWork(row.record) || completionVersion(row.record)) continue;
+        const committed = row.record.materialCommitment ?? commitments.get(row.clientId);
+        for (const line of committed?.inventory ?? []) {
+          if (line.warehouseItemId && stockUnits.get(line.warehouseItemId) !== line.unit) {
+            throw new ConvexError("Cannot remove or change the unit of " + line.name + " while committed to a job.");
+          }
+        }
+      }
       const shouldSyncCollection =
         incoming.warehouse.items.length > 0 ||
         existingItems.length === 0 ||
@@ -442,17 +519,19 @@ export const syncUp = mutation({
 
     // 5. Non-destructive merge for estimates
     if (Array.isArray(incoming.savedEstimates)) {
-      const existingEstimates = await ctx.db
-        .query("estimates")
-        .withIndex("by_company", (q) => q.eq("companyId", member.companyId))
-        .collect();
-      const existingMap = new Map(existingEstimates.map((e) => [e.clientId, e]));
+      const existingMap = saved;
 
       for (const inc of incoming.savedEstimates) {
         if (!inc?.id) continue;
         const clientId = String(inc.id);
         const prev = existingMap.get(clientId);
         const docFields = mergeEstimateForSync(inc, prev, now);
+        const commitment = commitments.get(clientId);
+        if (commitment) docFields.record.materialCommitment = commitment;
+        if (docFields.status === "Work Order" && !completionVersion(docFields.record)) {
+          const lines = captureUsage(docFields.record.materials, warehouse.items);
+          docFields.record.materials = { ...docFields.record.materials, inventory: lines.inventory };
+        }
 
         if (prev) {
           await ctx.db.patch(prev._id, docFields);
@@ -466,7 +545,7 @@ export const syncUp = mutation({
       }
     }
 
-    return { synced: true, timestamp: now, syncRevision: args.expectedRevision + 1 };
+    return { synced: true, timestamp: now, syncRevision: args.expectedRevision + 1, warehouse: change ? incoming.warehouse : undefined };
   },
 });
 
@@ -497,6 +576,8 @@ export const startJob = mutation({
       }
     }
 
+    requireOpenJob(estDoc.record);
+    if (estDoc.record.executionStatus === "In Progress") return { success: true };
     const now = Date.now();
     const nowIso = new Date(now).toISOString();
     const updatedRecord = {
@@ -523,7 +604,13 @@ export const startJob = mutation({
 export const completeJob = mutation({
   args: {
     estimateId: v.string(),
-    actuals: v.any(),
+    expectedCompletionVersion: v.number(),
+    actuals: v.object({
+      openCellSets: v.number(), closedCellSets: v.number(),
+      laborHours: v.number(), notes: v.string(),
+      openCellStrokes: v.number(), closedCellStrokes: v.number(),
+      inventory: v.array(v.object({ id: v.string(), quantity: v.number() })),
+    }),
   },
   handler: async (ctx, args) => {
     const member = await requireMember(ctx);
@@ -552,61 +639,56 @@ export const completeJob = mutation({
     }
 
     const est = estDoc.record;
-    if (est.executionStatus === "Completed" && est.inventoryProcessed) {
-      return { success: true, message: "Job already completed." };
+    if (!hasFieldWork(est)) throw new ConvexError("This work order is no longer open.");
+    const version = completionVersion(est);
+    const rows = await ctx.db.query("warehouseItems")
+      .withIndex("by_company", q => q.eq("companyId", member.companyId)).collect();
+    const items = rows.map(row => ({ ...row, id: row.clientId }));
+    const planned = captureUsage(est.materials, items);
+    const committed: ReturnType<typeof captureUsage> = est.materialCommitment ?? captureUsage(est.materials, items, true);
+    const previous = version ? est.actuals : undefined;
+    if (version && !previous) throw new ConvexError("Previous usage is missing. Contact the office.");
+    const before = previous ? captureUsage(previous, items) : committed;
+    const usage = getActualUsage(args.actuals, planned, items);
+    const actuals = {
+      ...usage,
+      laborHours: quantity(args.actuals.laborHours),
+      openCellStrokes: quantity(args.actuals.openCellStrokes),
+      closedCellStrokes: quantity(args.actuals.closedCellStrokes),
+      notes: args.actuals.notes,
+    };
+    if (previous && (["openCellSets", "closedCellSets", "openCellStrokes", "closedCellStrokes", "laborHours", "notes"] as const)
+      .every(key => actuals[key] === previous[key]) &&
+      actuals.inventory.length === before.inventory.length &&
+      actuals.inventory.every(item => before.inventory.some(old => old.id === item.id && old.quantity === item.quantity))) {
+      return { success: true };
     }
-
-    const actuals = args.actuals || {};
-    const actOc = Number(actuals.openCellSets) || 0;
-    const actCc = Number(actuals.closedCellSets) || 0;
-    const estOc = Number(est.materials?.openCellSets) || 0;
-    const estCc = Number(est.materials?.closedCellSets) || 0;
+    if (version !== args.expectedCompletionVersion) {
+      throw new ConvexError("Another worker saved this job. Refresh before correcting usage.");
+    }
     const now = Date.now();
     const nowIso = new Date(now).toISOString();
     const workerName = member.displayName || member.email || "Crew";
-
+    const stock = adjustStock({ ...company.warehouseCounts, items }, before, usage);
+    const usedOpen = round2(usage.openCellSets - (previous?.openCellSets ?? 0));
+    const usedClosed = round2(usage.closedCellSets - (previous?.closedCellSets ?? 0));
     await ctx.db.patch(member.companyId, {
       syncRevision: (company.syncRevision ?? 0) + 1,
-      warehouseCounts: {
-        openCellSets: round2((company.warehouseCounts.openCellSets || 0) - (actOc - estOc)),
-        closedCellSets: round2((company.warehouseCounts.closedCellSets || 0) - (actCc - estCc)),
-      },
+      warehouseCounts: { openCellSets: stock.openCellSets, closedCellSets: stock.closedCellSets },
       lifetimeUsage: {
-        openCell: round2((company.lifetimeUsage.openCell || 0) + actOc),
-        closedCell: round2((company.lifetimeUsage.closedCell || 0) + actCc),
+        openCell: round2(company.lifetimeUsage.openCell + usedOpen),
+        closedCell: round2(company.lifetimeUsage.closedCell + usedClosed),
       },
       updatedAt: now,
     });
-
-    if (Array.isArray(actuals.inventory) && actuals.inventory.length > 0) {
-      const estInvList = Array.isArray(est.materials?.inventory)
-        ? est.materials.inventory
-        : [];
-
-      for (const actItem of actuals.inventory) {
-        if (!actItem?.id) continue;
-        const invDoc = await ctx.db
-          .query("warehouseItems")
-          .withIndex("by_company_client_id", (q) =>
-            q.eq("companyId", member.companyId).eq("clientId", String(actItem.id))
-          )
-          .unique();
-
-        if (!invDoc) continue;
-        const estItem = estInvList.find((i: any) => i.id === actItem.id);
-        const estQty = Number(estItem?.quantity) || 0;
-        const actQty = Number(actItem.quantity) || 0;
-        const diffQty = actQty - estQty;
-
-        await ctx.db.patch(invDoc._id, {
-          quantity: round2(invDoc.quantity - diffQty),
-          updatedAt: now,
-        });
+    for (const [index, item] of stock.items.entries()) {
+      if (rows[index].quantity !== item.quantity) {
+        await ctx.db.patch(rows[index]._id, { quantity: item.quantity, updatedAt: now });
       }
     }
 
-    if (Array.isArray(est.materials?.equipment) && est.materials.equipment.length > 0) {
-      const completionDate = actuals.completionDate || nowIso;
+    if (!previous && Array.isArray(est.materials?.equipment) && est.materials.equipment.length > 0) {
+      const completionDate = nowIso;
       const customerName = String(est.customer?.name || "Unknown");
 
       for (const tool of est.materials.equipment) {
@@ -634,17 +716,29 @@ export const completeJob = mutation({
 
     const sanitizedActuals = {
       ...actuals,
-      completedBy: workerName,
-      completionDate: actuals.completionDate || nowIso,
+      completedBy: previous?.completedBy ?? workerName,
+      completionDate: previous?.completionDate ?? nowIso,
     };
 
     const updatedRecord = {
       ...est,
       executionStatus: "Completed",
       actuals: sanitizedActuals,
+      materialCommitment: committed,
+      completionVersion: version + 1,
       inventoryProcessed: true,
       lastModified: nowIso,
     };
+
+    if (est.status === "Paid") {
+      const financials = computeJobFinancials(updatedRecord, company.costs || {});
+      updatedRecord.financials = financials;
+      const pnl = await ctx.db.query("pnlRecords")
+        .withIndex("by_company_estimate", q =>
+          q.eq("companyId", member.companyId).eq("estimateClientId", args.estimateId))
+        .unique();
+      if (pnl) await ctx.db.patch(pnl._id, financials);
+    }
 
     await ctx.db.patch(estDoc._id, {
       executionStatus: "Completed",
@@ -661,55 +755,25 @@ export const completeJob = mutation({
     const logDate = sanitizedActuals.completionDate;
     const customerName = String(est.customer?.name || "Unknown");
 
-    if (actOc > 0) {
+    // Signed corrections stay in the original reporting period. Repeated
+    // submissions never contribute another full usage entry.
+    const log = async (materialName: string, unit: string, amount: number) => {
+      if (!amount) return;
       await ctx.db.insert("materialLogs", {
-        companyId: member.companyId,
-        date: logDate,
-        jobId: args.estimateId,
-        customerName,
-        materialName: "Open Cell",
-        quantity: actOc,
-        unit: "Sets",
-        loggedBy: workerName,
-        loggedByWorkosUserId: member.identity.workosUserId,
-        createdAt: now,
+        companyId: member.companyId, date: logDate, jobId: args.estimateId, customerName,
+        materialName, quantity: amount, unit, loggedBy: workerName,
+        loggedByWorkosUserId: member.identity.workosUserId, createdAt: now,
       });
+    };
+    await log("Open Cell", "Sets", usedOpen);
+    await log("Closed Cell", "Sets", usedClosed);
+    const priorItems = new Map((previous ? before.inventory : []).map(line => [line.id, line]));
+    for (const line of usage.inventory) {
+      const old = priorItems.get(line.id);
+      await log(line.name, line.unit, round2(line.quantity - (old?.quantity ?? 0)));
+      priorItems.delete(line.id);
     }
-
-    if (actCc > 0) {
-      await ctx.db.insert("materialLogs", {
-        companyId: member.companyId,
-        date: logDate,
-        jobId: args.estimateId,
-        customerName,
-        materialName: "Closed Cell",
-        quantity: actCc,
-        unit: "Sets",
-        loggedBy: workerName,
-        loggedByWorkosUserId: member.identity.workosUserId,
-        createdAt: now,
-      });
-    }
-
-    if (Array.isArray(actuals.inventory)) {
-      for (const item of actuals.inventory) {
-        const qty = Number(item?.quantity) || 0;
-        if (qty > 0) {
-          await ctx.db.insert("materialLogs", {
-            companyId: member.companyId,
-            date: logDate,
-            jobId: args.estimateId,
-            customerName,
-            materialName: String(item.name || "Item"),
-            quantity: qty,
-            unit: String(item.unit || "pcs"),
-            loggedBy: workerName,
-            loggedByWorkosUserId: member.identity.workosUserId,
-            createdAt: now,
-          });
-        }
-      }
-    }
+    for (const line of priorItems.values()) await log(line.name, line.unit, -line.quantity);
 
     return { success: true };
   },
@@ -785,34 +849,6 @@ export const markJobPaid = mutation({
     }
 
     return { success: true, estimate: updatedRecord };
-  },
-});
-
-export const deleteEstimate = mutation({
-  args: {
-    estimateId: v.string(),
-  },
-  handler: async (ctx, args) => {
-    const member = await requireMember(ctx, "admin");
-    const estDoc = await ctx.db
-      .query("estimates")
-      .withIndex("by_company_client_id", (q) =>
-        q.eq("companyId", member.companyId).eq("clientId", args.estimateId)
-      )
-      .unique();
-
-    if (estDoc) {
-      await ctx.db.delete(estDoc._id);
-      // Bump the workspace sync revision so any client still holding a stale
-      // copy of this estimate cannot resurrect it on the next syncUp push.
-      const company = await ctx.db.get(member.companyId);
-      if (company) {
-        await ctx.db.patch(company._id, {
-          syncRevision: (company.syncRevision ?? 0) + 1,
-        });
-      }
-    }
-    return { success: true };
   },
 });
 
@@ -916,6 +952,16 @@ export const logCrewTime = mutation({
     }
 
     const now = Date.now();
+    if (durationHours === undefined) throw new ConvexError("Check the start and stop times.");
+    const existing = await ctx.db.query("crewTimeLogs")
+      .withIndex("by_company", q => q.eq("companyId", member.companyId))
+      .filter(q => q.and(
+        q.eq(q.field("workosUserId"), member.identity.workosUserId),
+        q.eq(q.field("estimateClientId"), estimateClientId),
+        q.eq(q.field("startTime"), args.startTime)
+      )).first();
+    if (existing) return { success: true };
+
     await ctx.db.insert("crewTimeLogs", {
       companyId: member.companyId,
       estimateClientId,

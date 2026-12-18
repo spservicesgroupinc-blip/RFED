@@ -43,8 +43,8 @@ import { EquipmentTracker } from './EquipmentTracker';
 const SprayFoamCalculator: React.FC = () => {
   const { state, dispatch } = useCalculator();
   const { appData, ui, session } = state;
-  const { handleManualSync, forceRefresh, cloudLoadError, pushSnapshot } = useSync();
-  const { loadEstimateForEditing, saveEstimate, handleDeleteEstimate, handleMarkPaid, saveCustomer, confirmWorkOrder, createPurchaseOrder } = useEstimates();
+  const { handleManualSync, forceRefresh, cloudLoadError, savingOrder, pushSnapshot } = useSync();
+  const { loadEstimateForEditing, saveEstimate, handleDeleteEstimate, handleMarkPaid, saveCustomer, confirmWorkOrder, createPurchaseOrder } = useEstimates(pushSnapshot);
 
   const [entryMode, setEntryMode] = useState<EntryMode>('admin');
   const [isRestoringAuth, setIsRestoringAuth] = useState(true);
@@ -227,6 +227,7 @@ const SprayFoamCalculator: React.FC = () => {
           name, unit, unitCost: cost, quantity: 0
       };
       dispatch({ type: 'UPDATE_DATA', payload: { warehouse: { ...appData.warehouse, items: [...appData.warehouse.items, newItem] } } });
+      return newItem.id;
   };
 
   const handleCustomerSelect = (e: React.ChangeEvent<HTMLSelectElement>) => {
@@ -247,7 +248,8 @@ const SprayFoamCalculator: React.FC = () => {
   };
 
   const updateInventoryItem = (id: string, field: string, value: any) => { 
-    const updatedInv = appData.inventory.map(i => i.id === id ? { ...i, [field]: value } : i);
+    const fields = field === 'warehouseItem' ? value : field === 'name' ? { name: value, warehouseItemId: undefined } : { [field]: value };
+    const updatedInv = appData.inventory.map(i => i.id === id ? { ...i, ...fields } : i);
     dispatch({ type: 'UPDATE_DATA', payload: { inventory: updatedInv } });
   };
 
@@ -464,7 +466,7 @@ const SprayFoamCalculator: React.FC = () => {
               </button>
             </div>
         )}
-        <div className="contents" inert={!!cloudLoadError}>
+        <div className="contents" inert={!!cloudLoadError || savingOrder}>
 
         {ui.view === 'dashboard' && (
             <Dashboard 
@@ -520,6 +522,7 @@ const SprayFoamCalculator: React.FC = () => {
 
         {ui.view === 'work_order_stage' && (
             <WorkOrderStage
+                isEdit={appData.savedEstimates.some(e => e.id === ui.editingEstimateId && e.status === 'Work Order')}
                 initialCrewIds={appData.savedEstimates.find(e => e.id === ui.editingEstimateId)?.assignedMemberIds}
                 state={appData}
                 results={results}

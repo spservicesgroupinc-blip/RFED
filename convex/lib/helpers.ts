@@ -70,7 +70,7 @@ export function computeJobFinancials(
   for (const item of invItems) {
     inventoryCost += (Number(item?.quantity) || 0) * (Number(item?.unitCost) || 0);
   }
-  inventoryCost = round2(inventoryCost || est?.results?.inventoryCost || 0);
+  inventoryCost = round2(Array.isArray(est?.actuals?.inventory) ? inventoryCost : inventoryCost || est?.results?.inventoryCost || 0);
 
   const laborHours =
     est?.actuals?.laborHours !== undefined

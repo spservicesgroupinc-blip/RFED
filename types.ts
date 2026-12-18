@@ -29,6 +29,7 @@ export interface AdditionalArea {
 }
 
 export interface InventoryItem {
+  warehouseItemId?: string;
   id: string;
   name: string;
   quantity: number;
@@ -245,6 +246,8 @@ export interface EstimateRecord {
   pdfLink?: string;
   sitePhotos?: string[];
   inventoryProcessed?: boolean;
+  completionVersion?: number;
+  materialCommitment?: Pick<EstimateRecord["materials"], "openCellSets" | "closedCellSets" | "inventory">;
   assignedMemberIds?: string[];
   lastModified?: string;
 }
@@ -271,6 +274,7 @@ export interface CalculatorState {
     closedCell: number;
     laborRate: number;
   };
+  supplyOptions?: Pick<WarehouseItem, 'id' | 'name' | 'unit'>[];
   warehouse: {
     openCellSets: number;
     closedCellSets: number;

@@ -1,4 +1,4 @@
-import { ConvexHttpClient } from 'convex/browser';
+import { ConvexClient, ConvexHttpClient } from 'convex/browser';
 import { api } from '../convex/_generated/api';
 import { CONVEX_URL } from '../constants';
 import type {
@@ -297,11 +297,28 @@ export const syncDown = async (workspaceId?: string) => {
   return { state, syncRevision };
 };
 
-export const syncUp = async (state: CalculatorState, workspaceId: string, expectedRevision: number) => {
+// Keep the office view current while other devices record material usage.
+// The caller only applies newer snapshots while the workspace has no unsaved edits.
+export function watchOffice(workspaceId: string, receive: (data: Partial<CalculatorState>, revision: number) => void) {
+  const live = new ConvexClient(CONVEX_URL);
+  live.setAuth(({ forceRefreshToken }) => getValidAccessToken(forceRefreshToken));
+  const stop = live.onUpdate(api.data.syncDown, {}, result => {
+    if ('workspaceId' in result && result.workspaceId === workspaceId) {
+      const { syncRevision, ...data } = result;
+      receive(data as Partial<CalculatorState>, syncRevision);
+    }
+  }, () => console.warn('Live warehouse updates unavailable. Reload to refresh stock.'));
+  return () => { stop(); void live.close(); };
+}
+
+export type OrderChange = { kind: 'confirm' | 'delete'; id: string };
+
+export const syncUp = async (state: CalculatorState, workspaceId: string, expectedRevision: number, orderChange?: OrderChange) => {
   const result = await runWithNativeAuth(() => convexClient.mutation(api.data.syncUp, {
     state, workspaceId: workspaceId as any, expectedRevision, allowEmptyCollectionDeletes: false,
+    inventoryProtocol: 2, orderChange,
   }));
-  return result.syncRevision;
+  return result;
 };
 
 export const startJob = async (estimateId: string): Promise<boolean> => {
@@ -362,37 +379,24 @@ export const logCrewTime = async (
 
 export const completeJob = async (
   estimateId: string,
-  actuals: any,
-  _spreadsheetId?: string
+  actuals: NonNullable<EstimateRecord['actuals']>,
+  expectedCompletionVersion: number
 ): Promise<boolean> => {
   try {
     const res = await runWithNativeAuth(() =>
       convexClient.mutation(api.data.completeJob, {
-        estimateId,
-        actuals,
+        estimateId, expectedCompletionVersion,
+        actuals: {
+          openCellSets: actuals.openCellSets, closedCellSets: actuals.closedCellSets,
+          openCellStrokes: actuals.openCellStrokes ?? 0, closedCellStrokes: actuals.closedCellStrokes ?? 0,
+          laborHours: actuals.laborHours, notes: actuals.notes,
+          inventory: actuals.inventory.map(({ id, quantity }) => ({ id, quantity })),
+        },
       })
     );
-    return Boolean(res?.success);
+    return res.success;
   } catch (err) {
-    console.error('Complete Job Error:', extractErrorMessage(err, 'Failed'));
-    return false;
-  }
-};
-
-export const deleteEstimate = async (
-  estimateId: string,
-  _spreadsheetId?: string
-): Promise<boolean> => {
-  try {
-    const res = await runWithNativeAuth(() =>
-      convexClient.mutation(api.data.deleteEstimate, {
-        estimateId,
-      })
-    );
-    return Boolean(res?.success);
-  } catch (err) {
-    console.error('Delete Estimate Error:', extractErrorMessage(err, 'Failed'));
-    return false;
+    throw new Error(extractErrorMessage(err, 'Unable to confirm usage. Check your connection and retry.'));
   }
 };
 

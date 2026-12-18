@@ -7,7 +7,7 @@ import {
     ArrowRight, Play, Clock, Loader2, Download,
     MessageSquare, History, Lock, Unlock
 } from 'lucide-react';
-import { CalculatorState, EstimateRecord, UserSession } from '../types';
+import { CalculatorState, EstimateRecord, InventoryItem, UserSession } from '../types';
 import { logCrewTime, completeJob, startJob } from '../services/api';
 import { getActiveSession } from '../services/sessionStore';
 import { generateWorkOrderPDF } from '../utils/pdfGenerator';
@@ -58,7 +58,7 @@ export const CrewDashboard: React.FC<CrewDashboardProps> = ({ state, session, on
       openCellStrokes: 0,
       closedCellStrokes: 0,
       laborHours: 0,
-      inventory: [] as any[],
+      inventory: [] as InventoryItem[],
       notes: ''
   });
   const [isCompleting, setIsCompleting] = useState(false);
@@ -118,14 +118,33 @@ export const CrewDashboard: React.FC<CrewDashboardProps> = ({ state, session, on
   const displayedJobs = showHistory ? completedWorkOrders : activeWorkOrders;
   const selectedJob = selectedJobId ? state.savedEstimates.find(j => j.id === selectedJobId) : null;
 
-  const handleStartTimer = () => {
-      const now = new Date().toISOString();
-      setJobStartTime(now);
-      setIsTimerRunning(true);
-      localStorage.setItem(timerStartKey, now);
-      if (selectedJobId) {
+  const extraOptions = (state.supplyOptions ?? []).filter(option =>
+    !actuals.inventory.some(line => line.warehouseItemId === option.id ||
+      (!line.warehouseItemId && line.name === option.name)));
+  const addSupply = (id: string) => {
+    const supply = extraOptions.find(row => row.id === id);
+    if (!supply) return;
+    setActuals(prev => ({ ...prev, inventory: [...prev.inventory, {
+      id: 'extra:' + supply.id, warehouseItemId: supply.id, name: supply.name, unit: supply.unit, quantity: NaN,
+    }] }));
+  };
+
+  const handleStartTimer = async () => {
+      if (!selectedJobId || isSyncingTime) return;
+      setIsSyncingTime(true);
+      try {
+          if (!await startJob(selectedJobId)) {
+              setBanner({ type: 'error', message: 'Unable to start. Refresh the job and retry.' });
+              await onSync();
+              return;
+          }
+          const now = new Date().toISOString();
+          setJobStartTime(now);
+          setIsTimerRunning(true);
+          localStorage.setItem(timerStartKey, now);
           localStorage.setItem(timerJobKey, selectedJobId);
-          void startJob(selectedJobId);
+      } finally {
+          setIsSyncingTime(false);
       }
   };
 
@@ -139,7 +158,9 @@ export const CrewDashboard: React.FC<CrewDashboardProps> = ({ state, session, on
           const activeSession = session || getActiveSession();
           const activeUser = activeSession?.displayName || activeSession?.email || "Crew";
           const woRef = selectedJob.workOrderSheetUrl || selectedJob.id;
-          await logCrewTime(woRef, jobStartTime, endTime, activeUser);
+          if (!await logCrewTime(woRef, jobStartTime, endTime, activeUser)) {
+              throw new Error('Time was not confirmed. The timer is still running. Reconnect and retry.');
+          }
 
           const sessionDurationHours = (new Date(endTime).getTime() - new Date(jobStartTime).getTime()) / (1000 * 60 * 60);
 
@@ -157,12 +178,12 @@ export const CrewDashboard: React.FC<CrewDashboardProps> = ({ state, session, on
               const ccSets = selectedJob.materials?.closedCellSets || 0;
               
               setActuals({
-                  openCellSets: selectedJob.actuals?.openCellSets || round2(ocSets),
-                  closedCellSets: selectedJob.actuals?.closedCellSets || round2(ccSets),
+                  openCellSets: selectedJob.actuals?.openCellSets ?? (ocSets ? NaN : 0),
+                  closedCellSets: selectedJob.actuals?.closedCellSets ?? (ccSets ? NaN : 0),
                   openCellStrokes: selectedJob.actuals?.openCellStrokes || 0,
                   closedCellStrokes: selectedJob.actuals?.closedCellStrokes || 0,
                   laborHours: selectedJob.actuals?.laborHours || round2(parseFloat((estLabor || sessionDurationHours).toFixed(2))),
-                  inventory: selectedJob.actuals?.inventory || estInventory,
+                  inventory: selectedJob.actuals?.inventory ?? estInventory.map(item => ({ ...item, quantity: NaN })),
                   notes: selectedJob.actuals?.notes || ''
               });
               setShowCompletionModal(true);
@@ -176,6 +197,7 @@ export const CrewDashboard: React.FC<CrewDashboardProps> = ({ state, session, on
 
   const handleCompleteJobSubmit = async () => {
       if (!selectedJob) return;
+      setBanner(null);
       setIsCompleting(true);
       
       try {
@@ -184,18 +206,17 @@ export const CrewDashboard: React.FC<CrewDashboardProps> = ({ state, session, on
             throw new Error("Session expired. Please sign out and back in.");
         }
 
-        const finalData = {
-            ...actuals,
-            completionDate: new Date().toISOString(),
-            completedBy: activeSession.displayName || activeSession.email || "Crew"
-        };
+        const values = [actuals.openCellSets, actuals.closedCellSets, actuals.laborHours,
+          actuals.openCellStrokes, actuals.closedCellStrokes, ...actuals.inventory.map(item => item.quantity)];
+        if (values.some(value => !Number.isFinite(value) || value < 0)) {
+          throw new Error('Enter a non-negative quantity for each material. Use 0 for unused materials.');
+        }
+        const success = await completeJob(selectedJob.id, actuals, selectedJob.completionVersion ?? 0);
 
-        const success = await completeJob(selectedJob.id, finalData, activeSession.spreadsheetId);
-        
         if (success) {
             setShowCompletionModal(false);
             setSelectedJobId(null);
-            setBanner({ type: 'success', message: 'Job Completed & Synced to Convex!' });
+            setBanner({ type: 'success', message: 'Actual usage saved and inventory reconciled.' });
             setTimeout(() => setBanner(null), 4000);
             try {
                 await onSync();
@@ -322,6 +343,7 @@ export const CrewDashboard: React.FC<CrewDashboardProps> = ({ state, session, on
                                 </button>
                             ) : !isTimerRunning ? (
                                 <button 
+                                    disabled={isSyncingTime}
                                     onClick={handleStartTimer}
                                     className="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2 rounded-xl font-black text-xs uppercase tracking-widest flex items-center gap-2 shadow-lg shadow-emerald-200"
                                 >
@@ -496,7 +518,9 @@ export const CrewDashboard: React.FC<CrewDashboardProps> = ({ state, session, on
             {showCompletionModal && (
                 <div className="fixed inset-0 bg-slate-900/90 backdrop-blur-sm z-50 flex items-center justify-center p-4">
                     <div className="bg-white rounded-3xl w-full max-w-md p-8 shadow-2xl animate-in fade-in zoom-in duration-300 max-h-[90vh] overflow-y-auto">
-                        <h3 className="text-xl font-black text-slate-900 uppercase tracking-tight mb-6">Complete Job</h3>
+                        <h3 className="text-xl font-black text-slate-900 uppercase tracking-tight mb-6">{selectedJob.executionStatus === 'Completed' ? 'Correct job usage' : 'Complete job'}</h3>
+                        <p className="text-sm text-slate-600 mb-4">Enter total quantities used for the entire job. Inventory adjusts by the difference.</p>
+                        {banner?.type === 'error' && <p className="mb-4 text-red-700" role="alert">{banner.message}</p>}
                         
                         <div className="space-y-6">
                             <div>
@@ -514,9 +538,9 @@ export const CrewDashboard: React.FC<CrewDashboardProps> = ({ state, session, on
                                 <div>
                                     <label className="text-xs font-bold text-slate-500 flex justify-between mb-1"><span>Open Cell</span> <span>Est: {selectedJob.materials?.openCellSets.toFixed(2)}</span></label>
                                     <input 
-                                        type="number" step="0.25"
-                                        value={actuals.openCellSets} 
-                                        onChange={(e) => setActuals({...actuals, openCellSets: parseFloat(e.target.value) || 0})}
+                                        type="number" min="0" step="0.01" inputMode="decimal"
+                                        value={Number.isFinite(actuals.openCellSets) ? actuals.openCellSets : ''}
+                                        onChange={(e) => setActuals({...actuals, openCellSets: e.target.valueAsNumber})}
                                         placeholder="0.00"
                                         className="w-full p-4 bg-white border border-slate-200 rounded-xl font-bold text-lg text-slate-900 focus:ring-2 focus:ring-brand outline-none"
                                     />
@@ -524,14 +548,44 @@ export const CrewDashboard: React.FC<CrewDashboardProps> = ({ state, session, on
                                 <div>
                                     <label className="text-xs font-bold text-slate-500 flex justify-between mb-1"><span>Closed Cell</span> <span>Est: {selectedJob.materials?.closedCellSets.toFixed(2)}</span></label>
                                     <input 
-                                        type="number" step="0.25"
-                                        value={actuals.closedCellSets} 
-                                        onChange={(e) => setActuals({...actuals, closedCellSets: parseFloat(e.target.value) || 0})}
+                                        type="number" min="0" step="0.01" inputMode="decimal"
+                                        value={Number.isFinite(actuals.closedCellSets) ? actuals.closedCellSets : ''}
+                                        onChange={(e) => setActuals({...actuals, closedCellSets: e.target.valueAsNumber})}
                                         placeholder="0.00"
                                         className="w-full p-4 bg-white border border-slate-200 rounded-xl font-bold text-lg text-slate-900 focus:ring-2 focus:ring-brand outline-none"
                                     />
                                 </div>
                             </div>
+
+                            {actuals.inventory.map((item, index) => (
+                                <label key={item.id} className="block text-sm font-bold text-slate-800">
+                                    {item.name} ({item.unit})
+                                    <span className="ml-2 font-normal text-slate-600">
+                                      Planned {selectedJob.materials.inventory.find(line => line.id === item.id)?.quantity ?? 0}
+                                    </span>
+                                    <input type="number" min="0" step="0.01" inputMode="decimal"
+                                      className="mt-2 w-full min-h-[48px] rounded-xl bg-slate-50 p-3 text-lg"
+                                      value={Number.isFinite(item.quantity) ? item.quantity : ''}
+                                      onChange={event => {
+                                        const quantity = event.target.valueAsNumber;
+                                        setActuals(prev => ({ ...prev, inventory: prev.inventory.map((line, i) =>
+                                          i === index ? { ...line, quantity } : line) }));
+                                      }} />
+                                </label>
+                            ))}
+
+                            {extraOptions.length > 0 && (
+                              <label className="block text-sm font-bold text-slate-800">
+                                Extra supplies used
+                                <select value="" onChange={event => addSupply(event.target.value)}
+                                  className="mt-2 w-full min-h-[48px] rounded-xl bg-slate-50 px-3 text-base">
+                                  <option value="">Add a warehouse item</option>
+                                  {extraOptions.map(option => (
+                                    <option key={option.id} value={option.id}>{option.name} ({option.unit})</option>
+                                  ))}
+                                </select>
+                              </label>
+                            )}
 
                             {/* STROKE COUNTS */}
                             <div className="p-4 bg-sky-50 rounded-2xl border border-sky-100 space-y-4">
@@ -574,7 +628,7 @@ export const CrewDashboard: React.FC<CrewDashboardProps> = ({ state, session, on
                             <div className="flex gap-3 pt-4">
                                 <button onClick={() => setShowCompletionModal(false)} disabled={isCompleting} className="flex-1 p-4 border-2 border-slate-100 rounded-2xl font-black uppercase text-xs tracking-widest text-slate-400 hover:bg-slate-50">Cancel</button>
                                 <button onClick={handleCompleteJobSubmit} disabled={isCompleting} className="flex-1 p-4 bg-brand text-white rounded-2xl font-black uppercase text-xs tracking-widest hover:bg-brand-hover shadow-lg shadow-red-200 flex items-center justify-center gap-2">
-                                    {isCompleting ? <Loader2 className="w-4 h-4 animate-spin"/> : "Submit & Finish"}
+                                    {isCompleting ? <Loader2 className="w-4 h-4 animate-spin"/> : selectedJob.executionStatus === 'Completed' ? 'Save correction' : 'Submit & finish'}
                                 </button>
                             </div>
                         </div>

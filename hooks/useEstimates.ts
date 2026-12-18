@@ -1,11 +1,11 @@
 
 import React from 'react';
 import { useCalculator, DEFAULT_STATE } from '../context/CalculatorContext';
-import { EstimateRecord, CalculationResults, CustomerProfile, PurchaseOrder, InvoiceLineItem } from '../types';
-import { deleteEstimate, markJobPaid } from '../services/api';
+import { CalculatorState, EstimateRecord, CalculationResults, CustomerProfile, PurchaseOrder, InvoiceLineItem } from '../types';
+import { markJobPaid, type OrderChange } from '../services/api';
 import { generateWorkOrderPDF, generateDocumentPDF } from '../utils/pdfGenerator';
 
-export const useEstimates = () => {
+export const useEstimates = (pushSnapshot?: (state: CalculatorState, change: OrderChange) => Promise<boolean>) => {
   const { state, dispatch } = useCalculator();
   const { appData, ui, session } = state;
 
@@ -25,6 +25,7 @@ export const useEstimates = () => {
             roofSettings: record.roofSettings,
             expenses: { ...record.expenses, laborRate: record.expenses?.laborRate ?? appData.costs.laborRate },
             inventory: record.materials.inventory,
+            jobEquipment: record.materials.equipment || [],
             customerProfile: record.customer,
             jobNotes: record.notes || '',
             scheduledDate: record.scheduledDate || '',
@@ -57,16 +58,17 @@ export const useEstimates = () => {
         if (newStatus === 'Invoiced' && !invoiceNumber) invoiceNumber = `INV-${Math.floor(Math.random() * 100000)}`;
     }
 
+    const customerId = appData.customerProfile.id || Math.random().toString(36).substr(2, 9);
     const newEstimate: EstimateRecord = {
       id: estimateId,
-      customerId: appData.customerProfile.id || Math.random().toString(36).substr(2, 9),
+      customerId,
       date: existingRecord?.date || new Date().toISOString(),
       scheduledDate: appData.scheduledDate,
       invoiceDate: appData.invoiceDate,
       paymentTerms: appData.paymentTerms,
       status: newStatus,
       invoiceNumber: invoiceNumber,
-      customer: { ...appData.customerProfile },
+      customer: { ...appData.customerProfile, id: customerId },
       inputs: {
           mode: appData.mode, length: appData.length, width: appData.width, wallHeight: appData.wallHeight,
           roofPitch: appData.roofPitch, includeGables: appData.includeGables, 
@@ -83,6 +85,7 @@ export const useEstimates = () => {
       pricingMode: appData.pricingMode,
       sqFtRates: appData.sqFtRates,
       executionStatus: existingRecord?.executionStatus || 'Not Started',
+      materialCommitment: existingRecord?.materialCommitment,
       actuals: existingRecord?.actuals,
       financials: existingRecord?.financials,
       workOrderSheetUrl: newStatus === 'Work Order' ? 'convex-wo:' + estimateId : existingRecord?.workOrderSheetUrl,
@@ -101,14 +104,16 @@ export const useEstimates = () => {
     if (idx >= 0) updatedEstimates[idx] = newEstimate;
     else updatedEstimates.unshift(newEstimate);
 
-    dispatch({ type: 'UPDATE_DATA', payload: { savedEstimates: updatedEstimates } });
-    dispatch({ type: 'SET_EDITING_ESTIMATE', payload: estimateId });
-    
-    // Check for implicit customer creation
-    if (!appData.customers.find(c => c.id === appData.customerProfile.id)) {
-        const newCustomer = { ...appData.customerProfile, id: appData.customerProfile.id || Math.random().toString(36).substr(2, 9) };
-        saveCustomer(newCustomer);
+    const customers = appData.customers.some(c => c.id === customerId)
+      ? appData.customers : [...appData.customers, newEstimate.customer];
+    const update = { savedEstimates: updatedEstimates, customers, customerProfile: newEstimate.customer };
+    if (targetStatus === 'Work Order') {
+      // Wait for the server's atomic sale + stock update before showing success.
+      if (!await pushSnapshot?.({ ...appData, ...update }, { kind: 'confirm', id: estimateId })) return null;
+    } else {
+      dispatch({ type: 'UPDATE_DATA', payload: update });
     }
+    dispatch({ type: 'SET_EDITING_ESTIMATE', payload: estimateId });
 
     // Redirect control
     if (shouldRedirect) {
@@ -116,7 +121,7 @@ export const useEstimates = () => {
         window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
-    const actionLabel = targetStatus === 'Work Order' ? 'Job Sold! Moved to Work Order' : 
+    const actionLabel = targetStatus === 'Work Order' ? 'Work order saved.' :
                         targetStatus === 'Invoiced' ? 'Invoice Generated' : 
                         targetStatus === 'Paid' ? 'Payment Recorded' : 'Estimate Saved';
     dispatch({ type: 'SET_NOTIFICATION', payload: { type: 'success', message: actionLabel } });
@@ -126,24 +131,22 @@ export const useEstimates = () => {
 
   const handleDeleteEstimate = async (id: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
-    if (confirm("Are you sure you want to delete this job?")) {
-      dispatch({ 
-          type: 'UPDATE_DATA', 
-          payload: { savedEstimates: appData.savedEstimates.filter(e => e.id !== id) } 
-      });
-      if (ui.editingEstimateId === id) { 
-          dispatch({ type: 'SET_EDITING_ESTIMATE', payload: null }); 
-          dispatch({ type: 'SET_VIEW', payload: 'dashboard' }); 
-      }
-      if (session?.spreadsheetId) {
-          try {
-              await deleteEstimate(id, session.spreadsheetId);
-              dispatch({ type: 'SET_NOTIFICATION', payload: { type: 'success', message: 'Job Deleted' } });
-          } catch (err) {
-              dispatch({ type: 'SET_NOTIFICATION', payload: { type: 'error', message: 'Local delete success, but server failed.' } });
-          }
-      }
+    const record = appData.savedEstimates.find(job => job.id === id);
+    if (!record || !pushSnapshot) return;
+    if (record.executionStatus === 'In Progress') {
+      dispatch({ type: 'SET_NOTIFICATION', payload: { type: 'error', message: 'Finish the job with actual usage before deleting it.' } });
+      return;
     }
+    const cancel = (record.status === 'Work Order' || record.materialCommitment || record.workOrderSheetUrl?.startsWith('convex-wo:'))
+      && record.executionStatus !== 'Completed';
+    if (!confirm(cancel ? 'Cancel this work order and return its committed materials to inventory?' : 'Delete this job? Recorded usage will remain in inventory history.')) return;
+    const snapshot = { ...appData, savedEstimates: appData.savedEstimates.filter(job => job.id !== id) };
+    if (!await pushSnapshot(snapshot, { kind: 'delete', id })) return;
+    if (ui.editingEstimateId === id) {
+      dispatch({ type: 'SET_EDITING_ESTIMATE', payload: null });
+      dispatch({ type: 'SET_VIEW', payload: 'dashboard' });
+    }
+    dispatch({ type: 'SET_NOTIFICATION', payload: { type: 'success', message: cancel ? 'Work order canceled and inventory restored.' : 'Job deleted.' } });
   };
 
   const handleMarkPaid = async (id: string) => {
@@ -182,28 +185,6 @@ export const useEstimates = () => {
     workOrderLines?: InvoiceLineItem[],
     assignedMemberIds?: string[]
   ) => {
-    // 1. Deduct Inventory (Allow negatives - No checks/warnings/blocks)
-    const requiredOpen = Number(results.openCellSets) || 0;
-    const requiredClosed = Number(results.closedCellSets) || 0;
-    
-    const newWarehouse = { ...appData.warehouse };
-    newWarehouse.openCellSets = newWarehouse.openCellSets - requiredOpen;
-    newWarehouse.closedCellSets = newWarehouse.closedCellSets - requiredClosed;
-    
-    if (appData.inventory.length > 0) {
-        newWarehouse.items = newWarehouse.items.map(item => {
-            const used = appData.inventory.find(i => i.name === item.name);
-            if (used) {
-                return { ...item, quantity: item.quantity - (Number(used.quantity) || 0) };
-            }
-            return item;
-        });
-    }
-
-    // 2. Save Estimate as Work Order & Update Warehouse State (Local First)
-    dispatch({ type: 'UPDATE_DATA', payload: { warehouse: newWarehouse } });
-    
-    // Pass false to suppress redirect to estimate_detail, so we can go to dashboard after generation
     const record = await saveEstimate(
       results,
       'Work Order',
@@ -212,11 +193,10 @@ export const useEstimates = () => {
     );
     
     if (record) {
-        // 3. OPTIMISTIC UPDATE: Navigate Immediately
         dispatch({ type: 'SET_VIEW', payload: 'dashboard' });
-        dispatch({ type: 'SET_NOTIFICATION', payload: { type: 'success', message: 'Work order created. Waiting for cloud sync.' } });
+        dispatch({ type: 'SET_NOTIFICATION', payload: { type: 'success', message: 'Work order saved.' } });
         
-        // 4. Generate PDF Locally
+        // Only print confirmed work orders.
         generateWorkOrderPDF(appData, record!);
 
     }

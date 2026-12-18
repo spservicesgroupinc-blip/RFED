@@ -18,6 +18,7 @@ import { listTeamAndActivity } from '../services/api';
 interface WorkOrderStageProps {
   state: CalculatorState;
   results: CalculationResults;
+  isEdit: boolean;
   initialCrewIds?: string[];
   onUpdateState: (field: keyof CalculatorState, value: any) => void;
   onCancel: () => void;
@@ -27,6 +28,7 @@ interface WorkOrderStageProps {
 export const WorkOrderStage: React.FC<WorkOrderStageProps> = ({ 
   state, 
   results, 
+  isEdit,
   initialCrewIds = [],
   onUpdateState, 
   onCancel, 
@@ -135,7 +137,7 @@ export const WorkOrderStage: React.FC<WorkOrderStageProps> = ({
       <div className="flex items-center gap-4 mb-6">
         <div>
            <h1 className="text-2xl font-black text-slate-900 uppercase tracking-tight">Review work order</h1>
-           <p className="text-slate-500 text-sm font-medium">Review details, customize scope text, and schedule crew.</p>
+           <p className="text-slate-500 text-sm font-medium">{isEdit ? 'Schedule or edit this job without deducting materials again.' : 'Confirming the sale deducts the estimated materials from inventory.'}</p>
         </div>
       </div>
 
@@ -291,7 +293,7 @@ export const WorkOrderStage: React.FC<WorkOrderStageProps> = ({
       <div className="task-actions">
         <button onClick={onCancel} disabled={isProcessing} aria-label="Back to estimate">Back</button>
         <button onClick={handleConfirm} disabled={isProcessing} className="primary">
-          {isProcessing ? <><Loader2 size={18} className="animate-spin" /> Generating…</> : <><HardHat size={18} /> Generate work order</>}
+          {isProcessing ? <><Loader2 size={18} className="animate-spin" /> Generating…</> : <><HardHat size={18} /> {isEdit ? 'Save work order' : 'Mark sold and create work order'}</>}
         </button>
       </div>
     </div>

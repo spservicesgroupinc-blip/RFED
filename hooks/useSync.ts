@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useCalculator, DEFAULT_STATE } from '../context/CalculatorContext';
-import { syncUp, syncDown } from '../services/api';
+import { syncUp, syncDown, watchOffice, type OrderChange } from '../services/api';
 import {
   clearActiveSession,
   getScopedOfflineCacheKey,
@@ -51,26 +51,51 @@ export const useSync = () => {
   const currentSession = useRef(session);
   currentSession.current = session;
 
-  const pushSnapshot = useCallback(async (snapshot: CalculatorState) => {
+  const changingOrder = useRef(false);
+  const [savingOrder, setSavingOrder] = useState(false);
+  const pushSnapshot = useCallback(async (snapshot: CalculatorState, orderChange?: OrderChange) => {
+    if (changingOrder.current) return false;
+    if (orderChange) {
+      if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
+      changingOrder.current = true;
+      setSavingOrder(true);
+      dispatch({ type: 'SET_SYNC_STATUS', payload: 'syncing' });
+    }
     const task = pending.current.then(async () => {
       if (!session?.spreadsheetId || session.role !== 'admin' || session !== currentSession.current ||
           !hasCloudHydratedRef.current || revision.current === undefined) return false;
       try {
-        const next = await syncUp(snapshot, session.spreadsheetId, revision.current);
+        const next = await syncUp(snapshot, session.spreadsheetId, revision.current, orderChange);
         if (currentSession.current !== session) return false;
-        revision.current = next;
+        revision.current = next.syncRevision;
+        if (orderChange) {
+          const saved = { ...snapshot, warehouse: next.warehouse };
+          lastSyncedStateRef.current = JSON.stringify(saved);
+          writeScopedCache(session, lastSyncedStateRef.current);
+          dispatch({ type: 'UPDATE_DATA', payload: saved });
+          dispatch({ type: 'SET_SYNC_STATUS', payload: 'success' });
+        }
         return true;
-      } catch {
+      } catch (err: any) {
         if (currentSession.current === session) {
           hasCloudHydratedRef.current = false;
-          setCloudLoadError('Changes were not saved. Copy any unsaved edits before reloading the latest cloud data.');
+          dispatch({ type: 'SET_SYNC_STATUS', payload: 'error' });
+          setCloudLoadError(typeof err?.data === 'string' ? err.data :
+            'Save could not be confirmed. Copy any unsaved edits before reloading the latest cloud data.');
         }
         return false;
       }
     });
     pending.current = task.then(() => {});
-    return task;
-  }, [session]);
+    try {
+      return await task;
+    } finally {
+      if (orderChange) {
+        changingOrder.current = false;
+        setSavingOrder(false);
+      }
+    }
+  }, [session, dispatch]);
 
   // 1. Clean up legacy caches and reset hydration flag when signed out
   useEffect(() => {
@@ -175,6 +200,26 @@ export const useSync = () => {
       cancelled = true;
     };
   }, [session?.userId, session?.spreadsheetId, session?.role, dispatch]);
+
+  const [office, setOffice] = useState<{ session: UserSession; data: Partial<CalculatorState>; revision: number }>();
+  useEffect(() => {
+    if (session?.role !== 'admin' || !ui.isInitialized) return;
+    const stop = watchOffice(session.spreadsheetId, (data, next) => {
+      if (currentSession.current === session) setOffice({ session, data, revision: next });
+    });
+    return () => { stop(); setOffice(undefined); };
+  }, [session, ui.isInitialized]);
+
+  useEffect(() => {
+    if (!session || !office || office.session !== session || ui.isLoading || savingOrder ||
+        !hasCloudHydratedRef.current || revision.current === undefined ||
+        office.revision <= revision.current || JSON.stringify(appData) !== lastSyncedStateRef.current) return;
+    const updated = { ...appData, ...office.data };
+    revision.current = office.revision;
+    lastSyncedStateRef.current = JSON.stringify(updated);
+    writeScopedCache(session, lastSyncedStateRef.current);
+    dispatch({ type: 'UPDATE_DATA', payload: updated });
+  }, [office, session, appData, ui.isLoading, ui.syncStatus, savingOrder, dispatch]);
 
   // 3. Auto-sync (Write to Convex Cloud) — strictly gated on confirmed cloud hydration
   useEffect(() => {
@@ -283,6 +328,7 @@ export const useSync = () => {
   }, [session, appData, dispatch, forceRefresh]);
 
   return {
+    savingOrder,
     pushSnapshot,
     handleManualSync,
     forceRefresh,

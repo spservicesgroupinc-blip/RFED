@@ -44,7 +44,7 @@ interface CalculatorProps {
   onBack: () => void;
   onAddNewCustomer: (customer: CalculatorState['customerProfile']) => void;
   onMarkPaid?: (id: string) => void; 
-  onCreateWarehouseItem?: (name: string, unit: string, cost: number) => void;
+  onCreateWarehouseItem?: (name: string, unit: string, cost: number) => string;
 }
 
 export const Calculator: React.FC<CalculatorProps> = ({
@@ -119,19 +119,14 @@ export const Calculator: React.FC<CalculatorProps> = ({
           const cost = parseFloat(costStr || "0") || 0;
 
           if (onCreateWarehouseItem) {
-              onCreateWarehouseItem(name, unit, cost);
-              // We also want to update the current line item immediately to this new item
-              // Since the new item is async added to state, we might need to manually set the fields on the current item
-              onInventoryUpdate(itemId, 'name', name);
-              onInventoryUpdate(itemId, 'unit', unit);
-              onInventoryUpdate(itemId, 'unitCost', cost);
+              const id = onCreateWarehouseItem(name, unit, cost);
+              onInventoryUpdate(itemId, 'warehouseItem', { warehouseItemId: id, name, unit, unitCost: cost });
           }
       } else {
           const warehouseItem = state.warehouse.items.find(w => w.id === warehouseItemId);
           if (warehouseItem) {
-              onInventoryUpdate(itemId, 'name', warehouseItem.name);
-              onInventoryUpdate(itemId, 'unit', warehouseItem.unit);
-              onInventoryUpdate(itemId, 'unitCost', warehouseItem.unitCost); 
+              const { id, name, unit, unitCost } = warehouseItem;
+              onInventoryUpdate(itemId, 'warehouseItem', { warehouseItemId: id, name, unit, unitCost });
           }
       }
   };
@@ -637,11 +632,13 @@ export const Calculator: React.FC<CalculatorProps> = ({
                                         </div>
                                         <input 
                                             type="text" 
-                                            placeholder="Or type custom item name..." 
+                                            placeholder="Custom item name"
                                             value={item.name} 
                                             onChange={(e) => onInventoryUpdate(item.id, 'name', e.target.value)} 
-                                            className="w-full bg-transparent border-b border-slate-200 p-1 text-xs text-slate-500 focus:border-brand focus:text-slate-900 outline-none" 
+                                            className="w-full bg-transparent border-b border-slate-200 p-1 text-xs text-slate-500 focus:border-brand focus:text-slate-900 outline-none"
                                         />
+                                        {item.name && !item.warehouseItemId && !state.warehouse.items.some(row => row.name === item.name) &&
+                                          <p className="text-xs text-amber-800">Custom item. Select or create a warehouse item above to track stock.</p>}
                                     </div>
                                 </div>
                             ))

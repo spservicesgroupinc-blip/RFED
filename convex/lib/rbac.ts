@@ -1,3 +1,4 @@
+import { completionVersion, hasFieldWork } from "./inventory";
 import { ConvexError } from "convex/values";
 import type { GenericMutationCtx, GenericQueryCtx } from "convex/server";
 import type { DataModel, Doc, Id } from "../_generated/dataModel";
@@ -106,7 +107,7 @@ export function canCrewAccessEstimate(
   estimate: any,
   member: Pick<VerifiedMemberContext, "memberId" | "identity">
 ): boolean {
-  if (!estimate || estimate.status !== "Work Order") {
+  if (!hasFieldWork(estimate)) {
     return false;
   }
   const assigned = estimate.assignedMemberIds;
@@ -129,6 +130,7 @@ export function sanitizeEstimateForCrew(est: any): Record<string, any> {
     Array.isArray(list)
       ? list.map((item: any) => ({
           id: String(item?.id ?? ""),
+          warehouseItemId: item?.warehouseItemId,
           name: String(item?.name ?? ""),
           quantity: Number(item?.quantity) || 0,
           unit: String(item?.unit ?? "pcs"),
@@ -277,6 +279,7 @@ export function sanitizeEstimateForCrew(est: any): Record<string, any> {
       ? String(est.workOrderSheetUrl)
       : undefined,
     inventoryProcessed: Boolean(est?.inventoryProcessed),
+    completionVersion: completionVersion(est),
     lastModified: est?.lastModified ? String(est.lastModified) : undefined,
     assignedMemberIds: Array.isArray(est?.assignedMemberIds)
       ? est.assignedMemberIds.map(String)
