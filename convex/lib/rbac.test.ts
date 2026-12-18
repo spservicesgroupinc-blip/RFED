@@ -1,3 +1,4 @@
+import { canRetireLegacyPin } from "./rbac";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -232,4 +233,13 @@ test("canLinkLegacyCompanyByEmail blocks unverified emails and conflicting WorkO
     }).allowed,
     true
   );
+});
+
+test("legacy verification requires fresh proof for the owner's exact address", () => {
+  const email = "owner@example.com";
+  assert.equal(canRetireLegacyPin(email, email, "Password"), false);
+  assert.equal(canRetireLegacyPin(email, email, "MigratedSession"), false);
+  assert.equal(canRetireLegacyPin(email, "other@example.com", "GoogleOAuth"), false);
+  assert.equal(canRetireLegacyPin(email, email, "MagicAuth"), true);
+  assert.equal(canRetireLegacyPin(email, email, "GoogleOAuth"), true);
 });

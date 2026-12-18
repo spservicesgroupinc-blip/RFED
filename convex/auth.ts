@@ -137,6 +137,7 @@ export const exchangeAuthCode = action({
       workosUserId: String(workosUser.id),
       email,
       emailVerified,
+      authenticationMethod: data.impersonator ? undefined : data.authentication_method,
       firstName: workosUser.first_name ? String(workosUser.first_name) : undefined,
       lastName: workosUser.last_name ? String(workosUser.last_name) : undefined,
       displayName,

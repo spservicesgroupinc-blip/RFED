@@ -154,6 +154,25 @@ const LoginPage: React.FC<LoginPageProps> = ({
       );
     }
 
+    if (ctx.identity.needsLegacyVerification) {
+      return (
+        <div className="pt-6 space-y-4">
+          <h2 className="text-2xl font-bold">Verify your existing account</h2>
+          <p>To protect your company records, sign in once with an email code or a connected Google, Apple or Microsoft account for <strong>{ctx.identity.email}</strong>.</p>
+          <p className="text-sm">If you only see a password option, contact the app administrator to enable email codes in WorkOS.</p>
+          <button type="button" className="primary w-full min-h-[48px]" disabled={busy}
+            onClick={async () => {
+              try {
+                await logoutUser();
+                await handleStartWorkosSignIn('sign-in');
+              } catch {
+                setError('Could not restart sign-in. Check your connection and retry.');
+              }
+            }}>Sign in again</button>
+        </div>
+      );
+    }
+
     if (!ctx.identity.emailVerified) {
       return (
         <div className="pt-6 space-y-5">
@@ -430,7 +449,7 @@ const LoginPage: React.FC<LoginPageProps> = ({
         <div className="auth-panel">
           <h1 className="app-kicker">RFE Foam Pro</h1>
 
-          {workspaceContext && error && <p role="alert" className="text-red-700">{error}</p>}
+          {workspaceContext && error && (workspaceContext.identity.needsLegacyVerification || workspaceContext.status === "revoked") && <p role="alert" className="text-red-700">{error}</p>}
           {workspaceContext ? (
             renderAuthenticatedGate(workspaceContext)
           ) : (

@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { internalMutation, internalQuery } from "./_generated/server";
-import { requireMember } from "./lib/rbac";
+import { canRetireLegacyPin, requireMember } from "./lib/rbac";
 
 export const verifyMemberInternal = internalQuery({
   args: {
@@ -16,6 +16,7 @@ export const upsertWorkosUser = internalMutation({
     workosUserId: v.string(),
     email: v.string(),
     emailVerified: v.boolean(),
+    authenticationMethod: v.optional(v.string()),
     firstName: v.optional(v.string()),
     lastName: v.optional(v.string()),
     displayName: v.string(),
@@ -24,6 +25,20 @@ export const upsertWorkosUser = internalMutation({
     const email = args.email.trim();
     const emailLower = email.toLowerCase();
     const now = Date.now();
+
+    // Only the initial WorkOS code exchange supplies a sign-in method. Refresh
+    // tokens and the old forced email_verified flag cannot establish ownership.
+    if (args.authenticationMethod && args.emailVerified) {
+      const company = await ctx.db.query("companies")
+        .withIndex("by_workos_user_id", q => q.eq("workosUserId", args.workosUserId))
+        .unique();
+      if (company?.crewPin && canRetireLegacyPin(company.emailLower, emailLower, args.authenticationMethod)) {
+        await ctx.db.patch(company._id, {
+          crewPin: undefined,
+          companyProfile: { ...company.companyProfile, crewAccessPin: "" },
+        });
+      }
+    }
 
     const existing = await ctx.db
       .query("workosUsers")

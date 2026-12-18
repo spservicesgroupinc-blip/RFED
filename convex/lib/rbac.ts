@@ -7,6 +7,7 @@ export interface VerifiedWorkosIdentity {
   email: string;
   emailLower: string;
   emailVerified: boolean;
+  needsLegacyVerification?: boolean;
   displayName: string;
 }
 
@@ -40,9 +41,12 @@ export async function requireVerifiedIdentity(
 
   const email = (profile?.email || identity.email || "").trim();
   const emailLower = email.toLowerCase();
-  const emailVerified = Boolean(
-    profile ? profile.emailVerified : identity.emailVerified
-  );
+  // The old password signup set email_verified itself and generated a crew PIN.
+  // Only a fresh, trusted WorkOS sign-in can retire that marker.
+  const owner = await ctx.db.query("companies")
+    .withIndex("by_workos_user_id", q => q.eq("workosUserId", workosUserId)).unique();
+  const needsLegacyVerification = Boolean(owner?.crewPin);
+  const emailVerified = Boolean(emailLower && profile?.emailVerified && !needsLegacyVerification);
   const displayName =
     (profile?.displayName || identity.name || email.split("@")[0] || "User").trim();
 
@@ -51,6 +55,7 @@ export async function requireVerifiedIdentity(
     email,
     emailLower,
     emailVerified,
+    needsLegacyVerification,
     displayName,
   };
 }
@@ -326,4 +331,9 @@ export function canLinkLegacyCompanyByEmail(params: {
     return { allowed: false, reason: "Email address does not match." };
   }
   return { allowed: true };
+}
+
+export function canRetireLegacyPin(ownerEmail: string | undefined, email: string, method: string) {
+  return Boolean(ownerEmail && ownerEmail === email &&
+    ["MagicAuth", "GoogleOAuth", "AppleOAuth", "MicrosoftOAuth"].includes(method));
 }

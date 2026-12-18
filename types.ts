@@ -339,6 +339,7 @@ export interface PendingInviteSummary {
 }
 
 export interface ConvexVerifiedIdentity {
+  needsLegacyVerification?: boolean;
   workosUserId: string;
   email: string;
   emailLower: string;
