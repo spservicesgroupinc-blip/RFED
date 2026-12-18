@@ -30,7 +30,8 @@ interface LoginPageProps {
   onAuthReady: () => Promise<void>;
   workspaceContext: WorkspaceContextResult | null;
   pendingInviteToken?: string | null;
-  installPrompt: any;
+  installPrompt: boolean;
+  isIOS?: boolean;
   onInstall: () => void;
 }
 
@@ -41,6 +42,7 @@ const LoginPage: React.FC<LoginPageProps> = ({
   workspaceContext,
   pendingInviteToken,
   installPrompt,
+  isIOS = false,
   onInstall,
 }) => {
   const [isStartingAuth, setIsStartingAuth] = useState(false);
@@ -126,6 +128,21 @@ const LoginPage: React.FC<LoginPageProps> = ({
 
     try {
       const { url } = await getWorkosAuthUrl(screenHint);
+
+      // In top-level browsers (including Vercel & iPhone Home Screen standalone PWAs),
+      // redirect directly so WorkOS sets the session cookie on the same window without popup isolation.
+      let isEmbeddedIframe = false;
+      try {
+        isEmbeddedIframe = window.self !== window.top;
+      } catch {
+        isEmbeddedIframe = true;
+      }
+
+      if (!isEmbeddedIframe) {
+        window.location.assign(url);
+        return;
+      }
+
       const popup = window.open(
         url,
         'rfe_workos_auth',
@@ -133,11 +150,6 @@ const LoginPage: React.FC<LoginPageProps> = ({
       );
 
       if (!popup) {
-        // If running top-level (not embedded in an iframe), fall back to full-page redirect
-        if (window.self === window.top) {
-          window.location.assign(url);
-          return;
-        }
         setIsStartingAuth(false);
         setError('Popups are blocked by your browser. Please allow popups and try again.');
         return;
@@ -646,8 +658,12 @@ const LoginPage: React.FC<LoginPageProps> = ({
         </div>
 
         {installPrompt && (
-          <button className="secondary mx-auto mt-4" onClick={onInstall}>
-            <Download size={18} /> Install Foam Pro
+          <button
+            type="button"
+            className="secondary mx-auto mt-4 min-h-[48px]"
+            onClick={onInstall}
+          >
+            <Download size={18} /> {isIOS ? 'Add to iPhone Home Screen' : 'Install Foam Pro'}
           </button>
         )}
       </main>

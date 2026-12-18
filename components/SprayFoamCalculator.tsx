@@ -16,6 +16,7 @@ import {
 import { useCalculator, DEFAULT_STATE } from '../context/CalculatorContext';
 import { useSync } from '../hooks/useSync';
 import { useEstimates } from '../hooks/useEstimates';
+import { usePWAInstall } from '../hooks/usePWAInstall';
 import { calculateResults } from '../utils/calculatorHelpers';
 import {
   createBlankEstimateDraft,
@@ -51,6 +52,11 @@ import { MaterialOrder } from './MaterialOrder';
 import { MaterialReport } from './MaterialReport';
 import { EstimateDetail } from './EstimateDetail';
 import { EquipmentTracker } from './EquipmentTracker';
+import {
+  OfflineIndicator,
+  PWAInstallBanner,
+  PWAInstallModal,
+} from './PWAInstallPrompt';
 
 const SprayFoamCalculator: React.FC = () => {
   const { state, dispatch } = useCalculator();
@@ -75,9 +81,26 @@ const SprayFoamCalculator: React.FC = () => {
       return null;
     }
   });
-  const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [autoTriggerCustomerModal, setAutoTriggerCustomerModal] = useState(false);
   const [initialDashboardFilter, setInitialDashboardFilter] = useState<'all' | 'work_orders'>('all');
+
+  const handlePwaInstalled = useCallback(() => {
+    dispatch({
+      type: 'SET_NOTIFICATION',
+      payload: { type: 'success', message: 'RFE Foam Pro installed on this device' },
+    });
+  }, [dispatch]);
+
+  const {
+    isIOS,
+    isIOSNonSafari,
+    canInstall,
+    showIOSGuide,
+    showBanner,
+    triggerInstall,
+    closeIOSGuide,
+    dismissBanner,
+  } = usePWAInstall(handlePwaInstalled);
 
   const resolveAuthenticatedWorkspace = useCallback(async () => {
     setIsRestoringAuth(true);
@@ -145,34 +168,7 @@ const SprayFoamCalculator: React.FC = () => {
     void resolveAuthenticatedWorkspace();
   }, [resolveAuthenticatedWorkspace, pendingInviteToken, dispatch]);
 
-  // Handle PWA Installation Logic
-  useEffect(() => {
-    // Check if already in standalone mode
-    const isStandalone = window.matchMedia('(display-mode: standalone)').matches || (window.navigator as any).standalone;
-    if (isStandalone) return;
-
-    const handler = (e: any) => {
-      // Prevent Chrome from showing its own prompt immediately
-      e.preventDefault();
-      // Stash the event
-      setDeferredPrompt(e);
-      console.log('PWA: Install prompt detected.');
-    };
-    
-    window.addEventListener('beforeinstallprompt', handler);
-    
-    const installedHandler = () => {
-      setDeferredPrompt(null);
-      console.log('PWA: Installed.');
-      dispatch({ type: 'SET_NOTIFICATION', payload: { type: 'success', message: 'App Installed Successfully' } });
-    };
-    window.addEventListener('appinstalled', installedHandler);
-
-    return () => {
-      window.removeEventListener('beforeinstallprompt', handler);
-      window.removeEventListener('appinstalled', installedHandler);
-    };
-  }, [dispatch]);
+  // PWA installation events & iOS Home Screen guidance are managed by usePWAInstall()
 
   // Unified entry point for all estimating flows (New, Customer preselected, PWA shortcut, Edit section)
   const openEstimateWizard = useCallback(
@@ -289,13 +285,8 @@ const SprayFoamCalculator: React.FC = () => {
     }
   }, [session, ui.isInitialized, openEstimateWizard, dispatch]);
 
-  const handleInstallApp = async () => {
-    if (!deferredPrompt) return;
-    deferredPrompt.prompt();
-    const { outcome } = await deferredPrompt.userChoice;
-    if (outcome === 'accepted') {
-      setDeferredPrompt(null);
-    }
+  const handleInstallApp = () => {
+    void triggerInstall();
   };
 
   const results = useMemo(() => calculateResults(appData), [appData]);
@@ -502,49 +493,87 @@ const SprayFoamCalculator: React.FC = () => {
       }
   };
 
+  const pwaChrome = (
+    <>
+      <OfflineIndicator />
+      <PWAInstallModal
+        open={showIOSGuide}
+        isIOSNonSafari={isIOSNonSafari}
+        onClose={closeIOSGuide}
+      />
+    </>
+  );
+
   if (isRestoringAuth) {
       return (
-        <div className="flex h-screen items-center justify-center text-slate-600 bg-slate-50">
-          <Loader2 className="animate-spin mr-2 w-5 h-5 text-brand" /> Restoring session…
-        </div>
+        <>
+          {pwaChrome}
+          <div className="flex min-h-[100dvh] items-center justify-center text-slate-600 bg-slate-50">
+            <Loader2 className="animate-spin mr-2 w-5 h-5 text-brand" /> Restoring session…
+          </div>
+        </>
       );
   }
 
   if (!ui.hasTrialAccess && !session && !workspaceContext) {
-      return <LandingPage onEnterApp={(mode) => {
-        setEntryMode(mode);
-        dispatch({ type: 'SET_TRIAL_ACCESS', payload: true });
-      }} />;
+      return (
+        <>
+          {pwaChrome}
+          <LandingPage onEnterApp={(mode) => {
+            setEntryMode(mode);
+            dispatch({ type: 'SET_TRIAL_ACCESS', payload: true });
+          }} />
+        </>
+      );
   }
 
   if (!session) {
-      return <LoginPage
-          initialMode={entryMode}
-          onBack={() => {
-            setWorkspaceContext(null);
-            dispatch({ type: 'SET_TRIAL_ACCESS', payload: false });
-          }}
-          onAuthReady={resolveAuthenticatedWorkspace}
-          workspaceContext={workspaceContext}
-          pendingInviteToken={pendingInviteToken}
-          installPrompt={deferredPrompt}
-          onInstall={handleInstallApp}
-      />;
+      return (
+        <>
+          {pwaChrome}
+          <LoginPage
+            initialMode={entryMode}
+            onBack={() => {
+              setWorkspaceContext(null);
+              dispatch({ type: 'SET_TRIAL_ACCESS', payload: false });
+            }}
+            onAuthReady={resolveAuthenticatedWorkspace}
+            workspaceContext={workspaceContext}
+            pendingInviteToken={pendingInviteToken}
+            installPrompt={canInstall}
+            isIOS={isIOS}
+            onInstall={handleInstallApp}
+          />
+        </>
+      );
   }
 
-  if (ui.isLoading) return <div className="flex h-screen items-center justify-center text-slate-600 bg-slate-50"><Loader2 className="animate-spin mr-2 w-5 h-5 text-brand"/> Opening your workspace…</div>;
+  if (ui.isLoading) {
+      return (
+        <>
+          {pwaChrome}
+          <div className="flex min-h-[100dvh] items-center justify-center text-slate-600 bg-slate-50">
+            <Loader2 className="animate-spin mr-2 w-5 h-5 text-brand"/> Opening your workspace…
+          </div>
+        </>
+      );
+  }
 
   if (session.role === 'crew') {
       return (
+        <>
+          {pwaChrome}
           <CrewDashboard 
             state={appData} 
             session={session}
             onLogout={handleLogout} 
             syncStatus={ui.syncStatus}
             onSync={forceRefresh} 
-            installPrompt={deferredPrompt}
+            installPrompt={canInstall}
+            isIOS={isIOS}
             onInstall={handleInstallApp}
           />
+        </>
       );
   }
 
@@ -556,39 +585,44 @@ const SprayFoamCalculator: React.FC = () => {
         pendingResumeDraft: findLatestNewEstimateDraft(session),
       };
       return (
-        <EstimateWizard
-          key={activeWizard.key}
-          session={session}
-          companyState={appData}
-          initialDraft={activeWizard.initialDraft}
-          pendingResumeDraft={activeWizard.pendingResumeDraft}
-          onExit={() => {
-            setWizardSession(null);
-            dispatch({ type: 'SET_VIEW', payload: 'dashboard' });
-          }}
-          onPersistEstimate={handlePersistWizardEstimate}
-          onDownloadPdf={async (record) => {
-            try {
-              await generateEstimatePDF(appData, record.results, record);
-              return { ok: true };
-            } catch (err: any) {
-              return { ok: false, error: err?.message || 'PDF download failed.' };
-            }
-          }}
-          onOpenSavedDetail={(record) => {
-            setWizardSession(null);
-            loadEstimateForEditing(record);
-          }}
-          onProceedToWorkOrder={(record) => {
-            setWizardSession(null);
-            loadEstimateForEditing(record);
-            dispatch({ type: 'SET_VIEW', payload: 'work_order_stage' });
-          }}
-        />
+        <>
+          {pwaChrome}
+          <EstimateWizard
+            key={activeWizard.key}
+            session={session}
+            companyState={appData}
+            initialDraft={activeWizard.initialDraft}
+            pendingResumeDraft={activeWizard.pendingResumeDraft}
+            onExit={() => {
+              setWizardSession(null);
+              dispatch({ type: 'SET_VIEW', payload: 'dashboard' });
+            }}
+            onPersistEstimate={handlePersistWizardEstimate}
+            onDownloadPdf={async (record) => {
+              try {
+                await generateEstimatePDF(appData, record.results, record);
+                return { ok: true };
+              } catch (err: any) {
+                return { ok: false, error: err?.message || 'PDF download failed.' };
+              }
+            }}
+            onOpenSavedDetail={(record) => {
+              setWizardSession(null);
+              loadEstimateForEditing(record);
+            }}
+            onProceedToWorkOrder={(record) => {
+              setWizardSession(null);
+              loadEstimateForEditing(record);
+              dispatch({ type: 'SET_VIEW', payload: 'work_order_stage' });
+            }}
+          />
+        </>
       );
   }
 
   return (
+    <>
+    {pwaChrome}
     <Layout 
       userSession={session} 
       view={ui.view} 
@@ -598,9 +632,16 @@ const SprayFoamCalculator: React.FC = () => {
       notification={ui.notification}
       clearNotification={() => dispatch({ type: 'SET_NOTIFICATION', payload: null })}
       onQuickAction={handleQuickAction}
-      installPrompt={deferredPrompt}
+      installPrompt={canInstall}
+      isIOS={isIOS}
       onInstall={handleInstallApp}
     >
+        <PWAInstallBanner
+          visible={showBanner}
+          isIOS={isIOS}
+          onInstall={handleInstallApp}
+          onDismiss={dismissBanner}
+        />
         {cloudLoadError && (
             <div
               role="alert"
@@ -792,6 +833,7 @@ const SprayFoamCalculator: React.FC = () => {
         )}
         </div>
     </Layout>
+    </>
   );
 };
 

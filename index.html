@@ -1,63 +1,36 @@
-
 <!DOCTYPE html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#111113" />
-    <meta name="description" content="RFE Foam Pro - Enterprise Estimation & Rig Management" />
-    
-    <!-- PWA primary meta tags -->
+    <meta name="description" content="RFE Foam Pro App — Mobile estimating, job tracking, and automatic rig inventory reconciliation for spray foam contractors." />
+    <meta property="og:title" content="RFE Foam Pro App" />
+    <meta property="og:description" content="Mobile estimating, job tracking, and automatic rig inventory reconciliation for spray foam contractors." />
+
+    <!-- iPhone / iOS Safari Home Screen PWA Meta Tags -->
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="RFE Foam Pro" />
+    <meta name="apple-mobile-web-app-title" content="RFE Pro" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="application-name" content="RFE Foam Pro" />
-    <meta name="msapplication-TileColor" content="#E60012" />
+    <meta name="msapplication-TileColor" content="#111113" />
     <meta name="msapplication-tap-highlight" content="no" />
-    
+    <meta name="format-detection" content="telephone=no" />
+
     <title>RFE Foam Pro</title>
-    <link rel="manifest" href="manifest.json" />
-    <link rel="icon" type="image/png" href="https://cdn-icons-png.flaticon.com/512/10473/10473634.png" />
-    <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/10473/10473634.png" />
-    
-    <script>
-      if ('serviceWorker' in navigator) {
-        window.addEventListener('load', () => {
-          navigator.serviceWorker.register('./sw.js')
-            .then(reg => {
-              console.log('RFE App Service Worker registered');
-              // Check for updates
-              reg.onupdatefound = () => {
-                const installingWorker = reg.installing;
-                installingWorker.onstatechange = () => {
-                  if (installingWorker.state === 'installed') {
-                    if (navigator.serviceWorker.controller) {
-                      console.log('New content available; please refresh.');
-                    } else {
-                      console.log('Content is cached for offline use.');
-                    }
-                  }
-                };
-              };
-            })
-            .catch(err => {
-              // Suppress known environment errors (cloud preview origins)
-              if (err.message && (err.message.includes('origin') || err.message.includes('scriptURL'))) {
-                console.warn('Service Worker registration skipped (Origin Mismatch/Preview Environment)');
-              } else {
-                console.error('SW Error:', err);
-              }
-            });
-        });
-      }
-    </script>
-  <link rel="stylesheet" href="/index.css">
-</head>
+
+    <!-- Local Brand Icons (No external CDN dependencies) -->
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+
+    <link rel="stylesheet" href="/index.css" />
+  </head>
   <body class="bg-slate-50 text-slate-900">
     <!-- Desktop PWA Title Bar -->
     <div class="title-bar-draggable"></div>
     <div id="root"></div>
-  <script type="module" src="/index.tsx"></script>
-</body>
+    <script type="module" src="/index.tsx"></script>
+  </body>
 </html>
