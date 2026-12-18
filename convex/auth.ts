@@ -179,7 +179,16 @@ export const refreshAuthSession = action({
   args: {
     sessionHandle: v.string(),
   },
-  handler: async (ctx, args) => {
+  // Break the type inference cycle through the generated internal API.
+  handler: async (ctx, args): Promise<
+    | { authenticated: false }
+    | {
+        authenticated: true;
+        accessToken: string;
+        expiresAt: number;
+        user: { id: string; email: string; emailVerified: boolean; displayName: string };
+      }
+  > => {
     const rawHandle = args.sessionHandle.trim();
     if (!rawHandle) {
       return { authenticated: false as const };
