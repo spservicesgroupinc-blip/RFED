@@ -36,6 +36,7 @@ export const syncDown = query({
         .map((e: any) => sanitizeEstimateForCrew(e));
 
       return {
+        syncRevision: company.syncRevision ?? 0,
         companyProfile: sanitizeCompanyProfileForCrew(company),
         savedEstimates: crewEstimates,
         serverTimestamp: Date.now(),
@@ -123,6 +124,105 @@ export const syncDown = query({
     };
   },
 });
+
+/**
+ * Pure, testable merge of an incoming client estimate with the stored estimate.
+ *
+ * Server-side execution-status transitions (started / completed) and the paid
+ * status are preserved so a stale client push cannot revert them -- this is the
+ * lost-update protection for estimates synced through `syncUp`. The revision
+ * guard on `syncUp` blocks stale pushes wholesale; this helper is defense in
+ * depth for the case where revisions happen to match.
+ */
+export function mergeEstimateForSync(
+  inc: any,
+  prev: any,
+  now: number
+): {
+  customerId: string;
+  date: string;
+  status: "Draft" | "Work Order" | "Invoiced" | "Paid" | "Archived";
+  executionStatus: "Not Started" | "In Progress" | "Completed";
+  totalValue: number;
+  invoiceNumber?: string;
+  pdfLink?: string;
+  workOrderSheetUrl?: string;
+  inventoryProcessed: boolean;
+  assignedMemberIds: string[] | undefined;
+  lastModified: string;
+  record: any;
+  updatedAt: number;
+} {
+  const merged = { ...inc };
+  const validStatuses = new Set([
+    "Draft",
+    "Work Order",
+    "Invoiced",
+    "Paid",
+    "Archived",
+  ]);
+  const validExec = new Set(["Not Started", "In Progress", "Completed"]);
+
+  if (prev?.record) {
+    const exist = prev.record;
+    if (exist.executionStatus === "Completed") {
+      merged.executionStatus = "Completed";
+      merged.actuals = exist.actuals;
+      merged.inventoryProcessed = exist.inventoryProcessed;
+    }
+    // A job that has been started must not be reverted to "Not Started" by a
+    // concurrent client push carrying a stale copy of the estimate.
+    if (exist.executionStatus === "In Progress") {
+      merged.executionStatus = "In Progress";
+    }
+    if (exist.status === "Paid") {
+      merged.status = "Paid";
+      if (exist.financials && !merged.financials) {
+        merged.financials = exist.financials;
+      }
+    }
+    if (exist.pdfLink && !merged.pdfLink) {
+      merged.pdfLink = exist.pdfLink;
+    }
+    if (exist.workOrderSheetUrl && !merged.workOrderSheetUrl) {
+      merged.workOrderSheetUrl = exist.workOrderSheetUrl;
+    }
+    if (prev.assignedMemberIds && !merged.assignedMemberIds) {
+      merged.assignedMemberIds = prev.assignedMemberIds;
+    }
+  }
+
+  const status = validStatuses.has(merged.status) ? merged.status : "Draft";
+  const executionStatus = validExec.has(merged.executionStatus)
+    ? merged.executionStatus
+    : "Not Started";
+  const assignedMemberIds = Array.isArray(merged.assignedMemberIds)
+    ? merged.assignedMemberIds.map(String)
+    : prev?.assignedMemberIds;
+
+  return {
+    customerId: String(merged.customerId || merged.customer?.id || ""),
+    date: String(merged.date || new Date().toISOString()),
+    status: status as "Draft" | "Work Order" | "Invoiced" | "Paid" | "Archived",
+    executionStatus: executionStatus as
+      | "Not Started"
+      | "In Progress"
+      | "Completed",
+    totalValue: round2(merged.totalValue),
+    invoiceNumber: merged.invoiceNumber ? String(merged.invoiceNumber) : undefined,
+    pdfLink: merged.pdfLink ? String(merged.pdfLink) : undefined,
+    workOrderSheetUrl: merged.workOrderSheetUrl
+      ? String(merged.workOrderSheetUrl)
+      : undefined,
+    inventoryProcessed: Boolean(merged.inventoryProcessed),
+    assignedMemberIds,
+    lastModified: merged.lastModified
+      ? String(merged.lastModified)
+      : new Date().toISOString(),
+    record: merged,
+    updatedAt: now,
+  };
+}
 
 export const syncUp = mutation({
   args: {
@@ -347,62 +447,12 @@ export const syncUp = mutation({
         .withIndex("by_company", (q) => q.eq("companyId", member.companyId))
         .collect();
       const existingMap = new Map(existingEstimates.map((e) => [e.clientId, e]));
-      const validStatuses = new Set(["Draft", "Work Order", "Invoiced", "Paid", "Archived"]);
-      const validExec = new Set(["Not Started", "In Progress", "Completed"]);
 
       for (const inc of incoming.savedEstimates) {
         if (!inc?.id) continue;
         const clientId = String(inc.id);
         const prev = existingMap.get(clientId);
-        const merged = { ...inc };
-
-        if (prev?.record) {
-          const exist = prev.record;
-          if (exist.executionStatus === "Completed") {
-            merged.executionStatus = "Completed";
-            merged.actuals = exist.actuals;
-            merged.inventoryProcessed = exist.inventoryProcessed;
-          }
-          if (exist.status === "Paid") {
-            merged.status = "Paid";
-            if (exist.financials && !merged.financials) {
-              merged.financials = exist.financials;
-            }
-          }
-          if (exist.pdfLink && !merged.pdfLink) {
-            merged.pdfLink = exist.pdfLink;
-          }
-          if (exist.workOrderSheetUrl && !merged.workOrderSheetUrl) {
-            merged.workOrderSheetUrl = exist.workOrderSheetUrl;
-          }
-          if (prev.assignedMemberIds && !merged.assignedMemberIds) {
-            merged.assignedMemberIds = prev.assignedMemberIds;
-          }
-        }
-
-        const status = validStatuses.has(merged.status) ? merged.status : "Draft";
-        const executionStatus = validExec.has(merged.executionStatus)
-          ? merged.executionStatus
-          : "Not Started";
-        const assignedMemberIds = Array.isArray(merged.assignedMemberIds)
-          ? merged.assignedMemberIds.map(String)
-          : prev?.assignedMemberIds;
-
-        const docFields = {
-          customerId: String(merged.customerId || merged.customer?.id || ""),
-          date: String(merged.date || new Date().toISOString()),
-          status: status as "Draft" | "Work Order" | "Invoiced" | "Paid" | "Archived",
-          executionStatus: executionStatus as "Not Started" | "In Progress" | "Completed",
-          totalValue: round2(merged.totalValue),
-          invoiceNumber: merged.invoiceNumber ? String(merged.invoiceNumber) : undefined,
-          pdfLink: merged.pdfLink ? String(merged.pdfLink) : undefined,
-          workOrderSheetUrl: merged.workOrderSheetUrl ? String(merged.workOrderSheetUrl) : undefined,
-          inventoryProcessed: Boolean(merged.inventoryProcessed),
-          assignedMemberIds,
-          lastModified: merged.lastModified ? String(merged.lastModified) : new Date().toISOString(),
-          record: merged,
-          updatedAt: now,
-        };
+        const docFields = mergeEstimateForSync(inc, prev, now);
 
         if (prev) {
           await ctx.db.patch(prev._id, docFields);
@@ -753,6 +803,14 @@ export const deleteEstimate = mutation({
 
     if (estDoc) {
       await ctx.db.delete(estDoc._id);
+      // Bump the workspace sync revision so any client still holding a stale
+      // copy of this estimate cannot resurrect it on the next syncUp push.
+      const company = await ctx.db.get(member.companyId);
+      if (company) {
+        await ctx.db.patch(company._id, {
+          syncRevision: (company.syncRevision ?? 0) + 1,
+        });
+      }
     }
     return { success: true };
   },
@@ -778,15 +836,39 @@ export const assignWorkOrderMembers = mutation({
 
     const company = await ctx.db.get(admin.companyId);
     if (!company) throw new ConvexError("Workspace unavailable.");
+
+    // Guardrail: only active members of this workspace can be assigned to a work
+    // order. Accepted ids may be either companyMembers._id values or
+    // workosUserId values, matching what `canCrewAccessEstimate` authorizes
+    // against. Assigning an unknown id silently breaks crew access, so reject
+    // it up front instead.
+    const members = await ctx.db
+      .query("companyMembers")
+      .withIndex("by_company", (q) => q.eq("companyId", admin.companyId))
+      .collect();
+    const validMemberIds = new Set<string>();
+    for (const m of members) {
+      if (m.status === "active") {
+        validMemberIds.add(String(m._id));
+        if (m.workosUserId) validMemberIds.add(m.workosUserId);
+      }
+    }
+    const normalized = args.assignedMemberIds.map((id) => String(id));
+    for (const id of normalized) {
+      if (!validMemberIds.has(id)) {
+        throw new ConvexError(`Cannot assign work order to non-member: ${id}`);
+      }
+    }
+
     await ctx.db.patch(company._id, { syncRevision: (company.syncRevision ?? 0) + 1 });
     const updatedRecord = {
       ...(estDoc.record || {}),
-      assignedMemberIds: args.assignedMemberIds,
+      assignedMemberIds: normalized,
       lastModified: new Date().toISOString(),
     };
 
     await ctx.db.patch(estDoc._id, {
-      assignedMemberIds: args.assignedMemberIds,
+      assignedMemberIds: normalized,
       record: updatedRecord,
       updatedAt: Date.now(),
     });
