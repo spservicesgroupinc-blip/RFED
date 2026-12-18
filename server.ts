@@ -9,6 +9,7 @@ import {
   createOAuthStateWithPkce,
   evictCachedJwtSession,
   getCachedJwtSession,
+  getAppUrl,
   getRedirectUri,
   isAllowedRequestOrigin,
   renderOAuthCallbackHtml,
@@ -62,8 +63,8 @@ const OAUTH_NONCE_MAX_AGE_MS = 10 * 60 * 1000; // 10 minutes
 
 const BASE_COOKIE_OPTIONS = {
   httpOnly: true,
-  secure: true,
-  sameSite: "none" as const,
+  secure: getAppUrl().startsWith("https://"),
+  sameSite: "lax" as const,
 };
 
 let cachedWorkosConfig: {
@@ -161,8 +162,7 @@ async function resolveSession(
       return { authenticated: true as const, ...sessionData };
     } catch (err) {
       console.error("[Auth] Session refresh failed:", extractErrorMessage(err, "Refresh error"));
-      evictCachedJwtSession(sessionHandle);
-      return { authenticated: false as const };
+      throw new Error("Session service temporarily unavailable.");
     } finally {
       inFlightRefreshes.delete(sessionHandle);
     }
@@ -184,7 +184,7 @@ export function createAuthApp() {
 
   /**
    * Generates a PKCE + CSRF-protected WorkOS AuthKit authorization URL.
-   * Sets a short-lived HttpOnly SameSite=None nonce cookie bound to the server-side state.
+   * Sets a short-lived HttpOnly SameSite=Lax nonce cookie bound to the server-side state.
    */
   app.get("/api/auth/url", async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
@@ -301,7 +301,7 @@ export function createAuthApp() {
         maxAge: SESSION_COOKIE_MAX_AGE_MS,
       });
 
-      return res.status(200).type("html").send(renderOAuthCallbackHtml(true));
+      return res.redirect(303, "/");
     } catch (err) {
       const msg = extractErrorMessage(
         err,
@@ -335,7 +335,8 @@ export function createAuthApp() {
     const forceRefresh =
       req.query.force === "1" || req.query.force === "true";
 
-    const resolved = await resolveSession(sessionHandle, forceRefresh);
+    const resolved = await resolveSession(sessionHandle, forceRefresh).catch(() => null);
+    if (!resolved) return res.status(503).json({ error: "Session service unavailable. Retry shortly." });
     if (!resolved.authenticated) {
       res.clearCookie(SESSION_COOKIE, {
         ...BASE_COOKIE_OPTIONS,
@@ -394,11 +395,12 @@ export function createAuthApp() {
 
 async function startServer() {
   const app = createAuthApp();
-  const isProd = process.env.NODE_ENV === "production";
+  const isProd = process.env.NODE_ENV === "production" || process.argv.includes("--production");
 
   if (!isProd) {
     const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
+      configLoader: "runner",
       server: { middlewareMode: true },
       appType: "spa",
       configFile: path.resolve(process.cwd(), "vite.config.ts"),
@@ -413,8 +415,9 @@ async function startServer() {
   }
 
   const port = Number(process.env.PORT || 3000);
-  app.listen(port, "0.0.0.0", () => {
-    console.log(`RFE Foam Pro server running on http://0.0.0.0:${port}`);
+  const host = process.env.HOST || (isProd ? "0.0.0.0" : new URL(getAppUrl()).hostname);
+  app.listen(port, host, () => {
+    console.log(`RFE Foam Pro server running at ${getAppUrl()}`);
   });
 }
 

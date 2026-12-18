@@ -157,11 +157,11 @@ test("canCrewAccessEstimate allows only authorized Work Orders and blocks Drafts
   assert.equal(canCrewAccessEstimate({ status: "Invoiced" }, member), false);
   assert.equal(canCrewAccessEstimate({ status: "Paid" }, member), false);
 
-  // Unassigned Work Order is visible to active company crew
-  assert.equal(canCrewAccessEstimate({ status: "Work Order" }, member), true);
+  // Unassigned Work Order is admin only
+  assert.equal(canCrewAccessEstimate({ status: "Work Order" }, member), false);
   assert.equal(
     canCrewAccessEstimate({ status: "Work Order", assignedMemberIds: [] }, member),
-    true
+    false
   );
 
   // Assigned Work Order restricts access to assigned workers only

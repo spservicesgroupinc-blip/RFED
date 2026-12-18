@@ -84,6 +84,7 @@ export default defineSchema({
     companyName: v.string(),
     email: v.optional(v.string()),
     crewPin: v.optional(v.string()),
+    syncRevision: v.optional(v.number()),
     companyProfile: v.any(),
     yields: v.any(),
     costs: v.any(),

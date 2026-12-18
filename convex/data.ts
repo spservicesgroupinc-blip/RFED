@@ -68,6 +68,8 @@ export const syncDown = query({
     };
 
     return {
+      syncRevision: company.syncRevision ?? 0,
+      workspaceId: member.companyId,
       companyProfile: safeAdminProfile,
       yields: company.yields,
       costs: company.costs,
@@ -125,7 +127,8 @@ export const syncDown = query({
 export const syncUp = mutation({
   args: {
     state: v.any(),
-    hydratedFromServer: v.optional(v.boolean()),
+    workspaceId: v.id("companies"),
+    expectedRevision: v.number(),
     allowEmptyCollectionDeletes: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
@@ -136,7 +139,7 @@ export const syncUp = mutation({
     }
 
     // Hard guardrail: refuse automatic sync pushes that never successfully hydrated from cloud
-    if (args.hydratedFromServer === false) {
+    if (args.workspaceId !== member.companyId || args.expectedRevision !== (company.syncRevision ?? 0)) {
       throw new ConvexError(
         "Sync blocked: client workspace has not loaded the latest cloud state."
       );
@@ -147,7 +150,7 @@ export const syncUp = mutation({
     const now = Date.now();
 
     // 1. Update business profile & settings (auth credentials are NEVER synced here)
-    const companyPatch: Record<string, any> = { updatedAt: now };
+    const companyPatch: Record<string, any> = { updatedAt: now, syncRevision: args.expectedRevision + 1 };
 
     if (incoming.companyProfile !== undefined) {
       const sanitizedProfile = {
@@ -413,7 +416,7 @@ export const syncUp = mutation({
       }
     }
 
-    return { synced: true, timestamp: now };
+    return { synced: true, timestamp: now, syncRevision: args.expectedRevision + 1 };
   },
 });
 
@@ -513,6 +516,7 @@ export const completeJob = mutation({
     const workerName = member.displayName || member.email || "Crew";
 
     await ctx.db.patch(member.companyId, {
+      syncRevision: (company.syncRevision ?? 0) + 1,
       warehouseCounts: {
         openCellSets: round2((company.warehouseCounts.openCellSets || 0) - (actOc - estOc)),
         closedCellSets: round2((company.warehouseCounts.closedCellSets || 0) - (actCc - estCc)),
@@ -754,72 +758,6 @@ export const deleteEstimate = mutation({
   },
 });
 
-export const createWorkOrder = mutation({
-  args: {
-    estimateData: v.any(),
-    assignedMemberIds: v.optional(v.array(v.string())),
-  },
-  handler: async (ctx, args) => {
-    const member = await requireMember(ctx, "admin");
-    const est = args.estimateData;
-    if (!est?.id) {
-      throw new ConvexError("Estimate ID is required to create a Work Order.");
-    }
-
-    const clientId = String(est.id);
-    const workOrderRef = `convex-wo:${clientId}`;
-    const nowIso = new Date().toISOString();
-
-    const estDoc = await ctx.db
-      .query("estimates")
-      .withIndex("by_company_client_id", (q) =>
-        q.eq("companyId", member.companyId).eq("clientId", clientId)
-      )
-      .unique();
-
-    const assignedMemberIds =
-      args.assignedMemberIds ?? est.assignedMemberIds ?? estDoc?.assignedMemberIds;
-
-    const updatedRecord = {
-      ...(estDoc?.record || est),
-      status: "Work Order",
-      workOrderSheetUrl: workOrderRef,
-      assignedMemberIds,
-      lastModified: nowIso,
-    };
-
-    if (estDoc) {
-      await ctx.db.patch(estDoc._id, {
-        status: "Work Order",
-        workOrderSheetUrl: workOrderRef,
-        assignedMemberIds,
-        lastModified: nowIso,
-        record: updatedRecord,
-        updatedAt: Date.now(),
-      });
-    } else {
-      await ctx.db.insert("estimates", {
-        companyId: member.companyId,
-        clientId,
-        customerId: String(est.customerId || est.customer?.id || ""),
-        date: String(est.date || nowIso),
-        status: "Work Order",
-        executionStatus: "Not Started",
-        totalValue: round2(est.totalValue),
-        invoiceNumber: est.invoiceNumber ? String(est.invoiceNumber) : undefined,
-        workOrderSheetUrl: workOrderRef,
-        inventoryProcessed: false,
-        assignedMemberIds,
-        lastModified: nowIso,
-        record: updatedRecord,
-        updatedAt: Date.now(),
-      });
-    }
-
-    return { url: workOrderRef };
-  },
-});
-
 export const assignWorkOrderMembers = mutation({
   args: {
     estimateId: v.string(),
@@ -838,6 +776,9 @@ export const assignWorkOrderMembers = mutation({
       throw new ConvexError("Work Order not found.");
     }
 
+    const company = await ctx.db.get(admin.companyId);
+    if (!company) throw new ConvexError("Workspace unavailable.");
+    await ctx.db.patch(company._id, { syncRevision: (company.syncRevision ?? 0) + 1 });
     const updatedRecord = {
       ...(estDoc.record || {}),
       assignedMemberIds: args.assignedMemberIds,

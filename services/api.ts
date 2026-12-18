@@ -96,17 +96,10 @@ export const getWorkosAuthUrl = async (
 };
 
 export const logoutUser = async (): Promise<void> => {
+  const response = await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' });
+  if (!response.ok) throw new Error('Unable to sign out. Check your connection and retry.');
   clearActiveSession();
   convexClient.clearAuth();
-  try {
-    await fetch('/api/auth/logout', {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-    });
-  } catch (err) {
-    console.warn('Logout revocation warning:', err);
-  }
 };
 
 export const submitTrial = async (
@@ -295,43 +288,20 @@ export const assignWorkOrderMembers = async (
 
 // --- BUSINESS DATA OPERATIONS (NATIVE CONVEX AUTH) ---
 
-export const syncDown = async (
-  _spreadsheetId?: string
-): Promise<Partial<CalculatorState>> => {
-  try {
-    const data = await runWithNativeAuth(() =>
-      convexClient.query(api.data.syncDown, {})
-    );
-    if (!data) {
-      throw new Error('Empty response from cloud workspace.');
-    }
-    return data as Partial<CalculatorState>;
-  } catch (err) {
-    throw new Error(extractErrorMessage(err, 'Unable to load cloud workspace data.'));
+export const syncDown = async (workspaceId?: string) => {
+  const data = await runWithNativeAuth(() => convexClient.query(api.data.syncDown, {}));
+  if (!data || ('workspaceId' in data && data.workspaceId !== workspaceId)) {
+    throw new Error('Unable to load the selected workspace.');
   }
+  const { syncRevision, ...state } = data as Partial<CalculatorState> & { syncRevision?: number };
+  return { state, syncRevision };
 };
 
-export const syncUp = async (
-  state: CalculatorState,
-  _spreadsheetId?: string,
-  options?: {
-    hydratedFromServer?: boolean;
-    allowEmptyCollectionDeletes?: boolean;
-  }
-): Promise<boolean> => {
-  try {
-    const res = await runWithNativeAuth(() =>
-      convexClient.mutation(api.data.syncUp, {
-        state,
-        hydratedFromServer: options?.hydratedFromServer ?? true,
-        allowEmptyCollectionDeletes: options?.allowEmptyCollectionDeletes ?? false,
-      })
-    );
-    return Boolean(res?.synced);
-  } catch (err) {
-    console.error('Sync Up Error:', extractErrorMessage(err, 'Sync failed'));
-    return false;
-  }
+export const syncUp = async (state: CalculatorState, workspaceId: string, expectedRevision: number) => {
+  const result = await runWithNativeAuth(() => convexClient.mutation(api.data.syncUp, {
+    state, workspaceId: workspaceId as any, expectedRevision, allowEmptyCollectionDeletes: false,
+  }));
+  return result.syncRevision;
 };
 
 export const startJob = async (estimateId: string): Promise<boolean> => {
@@ -365,26 +335,6 @@ export const markJobPaid = async (
   } catch (err) {
     console.error('Mark Job Paid Error:', extractErrorMessage(err, 'Failed to mark paid'));
     return { success: false };
-  }
-};
-
-export const createWorkOrderSheet = async (
-  estimateData: EstimateRecord,
-  _folderId?: string,
-  _spreadsheetId?: string,
-  assignedMemberIds?: string[]
-): Promise<string | null> => {
-  try {
-    const res = await runWithNativeAuth(() =>
-      convexClient.mutation(api.data.createWorkOrder, {
-        estimateData,
-        assignedMemberIds,
-      })
-    );
-    return res?.url || null;
-  } catch (err) {
-    console.error('Create Work Order Error:', extractErrorMessage(err, 'Failed'));
-    return null;
   }
 };
 

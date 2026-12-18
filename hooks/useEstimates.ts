@@ -2,7 +2,7 @@
 import React from 'react';
 import { useCalculator, DEFAULT_STATE } from '../context/CalculatorContext';
 import { EstimateRecord, CalculationResults, CustomerProfile, PurchaseOrder, InvoiceLineItem } from '../types';
-import { deleteEstimate, markJobPaid, createWorkOrderSheet, syncUp } from '../services/api';
+import { deleteEstimate, markJobPaid } from '../services/api';
 import { generateWorkOrderPDF, generateDocumentPDF } from '../utils/pdfGenerator';
 
 export const useEstimates = () => {
@@ -85,7 +85,8 @@ export const useEstimates = () => {
       executionStatus: existingRecord?.executionStatus || 'Not Started',
       actuals: existingRecord?.actuals,
       financials: existingRecord?.financials,
-      workOrderSheetUrl: existingRecord?.workOrderSheetUrl,
+      workOrderSheetUrl: newStatus === 'Work Order' ? 'convex-wo:' + estimateId : existingRecord?.workOrderSheetUrl,
+      assignedMemberIds: existingRecord?.assignedMemberIds,
       
       // Preserve custom lines if not provided in extraData
       invoiceLines: extraData?.invoiceLines || existingRecord?.invoiceLines,
@@ -213,73 +214,12 @@ export const useEstimates = () => {
     if (record) {
         // 3. OPTIMISTIC UPDATE: Navigate Immediately
         dispatch({ type: 'SET_VIEW', payload: 'dashboard' });
-        dispatch({ type: 'SET_NOTIFICATION', payload: { type: 'success', message: 'Work Order Created. Processing in background...' } });
+        dispatch({ type: 'SET_NOTIFICATION', payload: { type: 'success', message: 'Work order created. Waiting for cloud sync.' } });
         
         // 4. Generate PDF Locally
         generateWorkOrderPDF(appData, record!);
 
-        // 5. Background Sync & Sheet Creation
-        handleBackgroundWorkOrderGeneration(record, newWarehouse);
     }
-  };
-
-  const handleBackgroundWorkOrderGeneration = async (record: EstimateRecord, currentWarehouse: any) => {
-      if (!session?.spreadsheetId) return;
-      
-      dispatch({ type: 'SET_SYNC_STATUS', payload: 'syncing' });
-      
-      try {
-          const woUrl = await createWorkOrderSheet(
-            record,
-            session.folderId,
-            session.spreadsheetId,
-            record.assignedMemberIds
-          );
-          
-          let finalRecord = record;
-          if (woUrl) {
-              finalRecord = { ...record, workOrderSheetUrl: woUrl };
-              // Update local state with the new URL
-              dispatch({ type: 'UPDATE_SAVED_ESTIMATE', payload: finalRecord });
-          }
-          
-          // Construct state snapshot for sync
-          // Note: We use the captured warehouse and construct the estimate list based on current `appData` logic
-          // Be aware: `appData` inside this closure refers to the state when `confirmWorkOrder` was called initially.
-          // This is generally safe for this flow as user just navigated.
-          
-          let currentCustomers = [...appData.customers];
-          if (!currentCustomers.find(c => c.id === record.customer.id)) {
-              currentCustomers.push(record.customer);
-          }
-
-          let freshEstimates = [...appData.savedEstimates];
-          const recIdx = freshEstimates.findIndex(e => e.id === record.id);
-          if (recIdx >= 0) freshEstimates[recIdx] = finalRecord;
-          else freshEstimates.unshift(finalRecord);
-
-          const updatedState = { 
-              ...appData, 
-              customers: currentCustomers, 
-              warehouse: currentWarehouse,
-              savedEstimates: freshEstimates
-          };
-
-          if (ui.isInitialized) {
-            await syncUp(updatedState, session.spreadsheetId, {
-              hydratedFromServer: true,
-              allowEmptyCollectionDeletes: false,
-            });
-          }
-          
-          dispatch({ type: 'SET_SYNC_STATUS', payload: 'idle' });
-          dispatch({ type: 'SET_NOTIFICATION', payload: { type: 'success', message: 'Work Order & Sheet Synced Successfully' } });
-
-      } catch (e) {
-          console.error("Background WO Sync Error", e);
-          dispatch({ type: 'SET_SYNC_STATUS', payload: 'error' });
-          dispatch({ type: 'SET_NOTIFICATION', payload: { type: 'error', message: 'Background Sync Failed. Check Connection.' } });
-      }
   };
 
   const createPurchaseOrder = async (po: PurchaseOrder) => {
@@ -297,18 +237,9 @@ export const useEstimates = () => {
       const updatedPOs = [...(appData.purchaseOrders || []), po];
       
       dispatch({ type: 'UPDATE_DATA', payload: { warehouse: newWarehouse, purchaseOrders: updatedPOs } });
-      dispatch({ type: 'SET_NOTIFICATION', payload: { type: 'success', message: 'Order Saved & Stock Updated' } });
+      dispatch({ type: 'SET_NOTIFICATION', payload: { type: 'success', message: 'Order added. Waiting for cloud sync.' } });
       dispatch({ type: 'SET_VIEW', payload: 'warehouse' });
       
-      if (session?.spreadsheetId && ui.isInitialized) {
-          dispatch({ type: 'SET_SYNC_STATUS', payload: 'syncing' });
-          const updatedState = { ...appData, warehouse: newWarehouse, purchaseOrders: updatedPOs };
-          await syncUp(updatedState, session.spreadsheetId, {
-            hydratedFromServer: true,
-            allowEmptyCollectionDeletes: false,
-          });
-          dispatch({ type: 'SET_SYNC_STATUS', payload: 'idle' });
-      }
   };
 
   return {

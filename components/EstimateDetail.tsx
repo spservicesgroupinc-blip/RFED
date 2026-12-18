@@ -153,9 +153,9 @@ export const EstimateDetail: React.FC<EstimateDetailProps> = ({
               </div>
 
               {/* Action Buttons */}
-              <div className="flex flex-wrap gap-4 pt-6 border-t border-slate-100">
+              <div className="flex flex-col sm:flex-row sm:flex-wrap gap-4 pt-6 border-t border-slate-100">
                   <button onClick={onEdit} className="flex-1 min-w-[140px] flex items-center justify-center gap-2 p-4 rounded-xl border-2 border-slate-100 font-bold text-slate-600 hover:bg-slate-50 hover:border-slate-200 transition-all uppercase text-xs tracking-widest">
-                      <Pencil className="w-4 h-4" /> Edit Estimate
+                      <Pencil className="w-4 h-4" /> Edit estimate
                   </button>
                   <button onClick={onGeneratePDF} className="flex-1 min-w-[140px] flex items-center justify-center gap-2 p-4 rounded-xl border-2 border-slate-100 font-bold text-slate-600 hover:bg-slate-50 hover:border-slate-200 transition-all uppercase text-xs tracking-widest">
                       <FileText className="w-4 h-4" /> View PDF
@@ -164,22 +164,22 @@ export const EstimateDetail: React.FC<EstimateDetailProps> = ({
                   {/* Status-Based Actions */}
                   {record.status === 'Draft' && (
                       <button onClick={onSold} className="flex-[2] min-w-[200px] flex items-center justify-center gap-2 p-4 rounded-xl bg-brand text-white font-black hover:bg-brand-hover transition-all uppercase text-xs tracking-widest shadow-lg shadow-red-100">
-                          <CheckCircle2 className="w-4 h-4" /> Mark Sold
+                          <CheckCircle2 className="w-4 h-4" /> Mark sold
                       </button>
                   )}
                   {record.status === 'Work Order' && (
                       <>
-                        <button onClick={onSold} className="flex-1 min-w-[140px] flex items-center justify-center gap-2 p-4 rounded-xl bg-amber-500 text-white font-black hover:bg-amber-600 transition-all uppercase text-xs tracking-widest shadow-lg shadow-amber-100">
-                            <Calendar className="w-4 h-4" /> Edit Work Order
+                        <button onClick={onSold} className="secondary flex-1">
+                            <Calendar className="w-4 h-4" /> Edit work order
                         </button>
-                        <button onClick={onInvoice} className="flex-1 min-w-[140px] flex items-center justify-center gap-2 p-4 rounded-xl bg-emerald-600 text-white font-black hover:bg-emerald-700 transition-all uppercase text-xs tracking-widest shadow-lg shadow-emerald-200">
-                            <DollarSign className="w-4 h-4" /> Generate Invoice
+                        <button onClick={onInvoice} className="primary flex-1">
+                            <DollarSign className="w-4 h-4" /> Review invoice
                         </button>
                       </>
                   )}
                   {(record.status === 'Invoiced' || record.status === 'Paid') && (
-                      <button onClick={onInvoice} className="flex-[2] min-w-[200px] flex items-center justify-center gap-2 p-4 rounded-xl bg-sky-600 text-white font-black hover:bg-sky-700 transition-all uppercase text-xs tracking-widest shadow-lg shadow-sky-100">
-                          <Receipt className="w-4 h-4" /> View Invoice
+                      <button onClick={onInvoice} className="primary flex-1">
+                          <Receipt className="w-4 h-4" /> View invoice
                       </button>
                   )}
               </div>

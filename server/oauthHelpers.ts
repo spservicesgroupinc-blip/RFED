@@ -50,9 +50,15 @@ export function sha256Hex(value: string): string {
 export function getAppUrl(envAppUrl?: string): string {
   const raw = (envAppUrl ?? process.env.APP_URL ?? "").trim();
   if (!raw) {
-    return "http://localhost:3000";
+    return `http://localhost:${process.env.PORT || 3000}`;
   }
-  return raw.replace(/\/+$/, "");
+  const url = new URL(raw);
+  const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  if ((url.protocol !== "https:" && !(loopback && url.protocol === "http:")) ||
+      url.pathname !== "/" || url.search || url.hash || url.username || url.password) {
+    throw new Error("APP_URL must be an HTTPS origin or a local development origin.");
+  }
+  return url.origin;
 }
 
 export function getRedirectUri(

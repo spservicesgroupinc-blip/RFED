@@ -220,6 +220,9 @@ export const refreshAuthSession = action({
 
     const data: any = await resp.json().catch(() => ({}));
     if (!resp.ok || !data?.access_token) {
+      if (resp.status !== 400 && resp.status !== 401) {
+        throw new ConvexError("Session renewal temporarily unavailable.");
+      }
       // Refresh token expired or revoked in WorkOS — clean up local session
       await ctx.runMutation(internal.authInternal.deleteRefreshSessionByHash, {
         sessionHash,
@@ -314,18 +317,12 @@ export const revokeAuthSession = action({
     const { apiKey } = getWorkosEnv();
     if (apiKey && workosSessionId) {
       try {
-        await fetch(
-          `${WORKOS_API_BASE}/user_management/sessions/${encodeURIComponent(
-            workosSessionId
-          )}/revoke`,
-          {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${apiKey}`,
-              Accept: "application/json",
-            },
-          }
-        );
+        const result = await fetch(`${WORKOS_API_BASE}/user_management/sessions/revoke`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ session_id: workosSessionId }),
+        });
+        if (!result.ok) console.warn("WorkOS revocation failed", result.status);
       } catch {
         // Ignore upstream revocation failure; local refresh session is already deleted
       }

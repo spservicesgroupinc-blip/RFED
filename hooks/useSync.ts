@@ -46,6 +46,32 @@ export const useSync = () => {
   const hasCloudHydratedRef = useRef<boolean>(false);
   const [cloudLoadError, setCloudLoadError] = useState<string | null>(null);
 
+  const revision = useRef<number | undefined>(undefined);
+  const pending = useRef(Promise.resolve());
+  const currentSession = useRef(session);
+  currentSession.current = session;
+
+  const pushSnapshot = useCallback(async (snapshot: CalculatorState) => {
+    const task = pending.current.then(async () => {
+      if (!session?.spreadsheetId || session.role !== 'admin' || session !== currentSession.current ||
+          !hasCloudHydratedRef.current || revision.current === undefined) return false;
+      try {
+        const next = await syncUp(snapshot, session.spreadsheetId, revision.current);
+        if (currentSession.current !== session) return false;
+        revision.current = next;
+        return true;
+      } catch {
+        if (currentSession.current === session) {
+          hasCloudHydratedRef.current = false;
+          setCloudLoadError('Changes were not saved. Copy any unsaved edits before reloading the latest cloud data.');
+        }
+        return false;
+      }
+    });
+    pending.current = task.then(() => {});
+    return task;
+  }, [session]);
+
   // 1. Clean up legacy caches and reset hydration flag when signed out
   useEffect(() => {
     purgeLegacyOfflineCaches();
@@ -71,12 +97,13 @@ export const useSync = () => {
       dispatch({ type: 'SET_SYNC_STATUS', payload: 'syncing' });
 
       try {
-        const cloudData = await syncDown(session.spreadsheetId);
+        const { state: cloudData, syncRevision } = await syncDown(session.spreadsheetId);
         if (cancelled) return;
 
         const mergedState = mergeCloudState(cloudData);
         const serialized = JSON.stringify(mergedState);
 
+        revision.current = syncRevision;
         hasCloudHydratedRef.current = true;
         lastSyncedStateRef.current = serialized;
         setCloudLoadError(null);
@@ -167,10 +194,7 @@ export const useSync = () => {
       if (!hasCloudHydratedRef.current) return;
       dispatch({ type: 'SET_SYNC_STATUS', payload: 'syncing' });
 
-      const success = await syncUp(appData, session.spreadsheetId, {
-        hydratedFromServer: true,
-        allowEmptyCollectionDeletes: false,
-      });
+      const success = await pushSnapshot(appData);
 
       if (success) {
         lastSyncedStateRef.current = currentStateStr;
@@ -190,11 +214,15 @@ export const useSync = () => {
   const forceRefresh = useCallback(async () => {
     if (!session) return;
     dispatch({ type: 'SET_SYNC_STATUS', payload: 'syncing' });
+    hasCloudHydratedRef.current = false;
     try {
-      const cloudData = await syncDown(session.spreadsheetId);
+      await pending.current;
+      const { state: cloudData, syncRevision } = await syncDown(session.spreadsheetId);
+      if (session !== currentSession.current) return;
       const mergedState = mergeCloudState(cloudData);
       const serialized = JSON.stringify(mergedState);
 
+      revision.current = syncRevision;
       hasCloudHydratedRef.current = true;
       lastSyncedStateRef.current = serialized;
       setCloudLoadError(null);
@@ -205,6 +233,7 @@ export const useSync = () => {
       dispatch({ type: 'SET_SYNC_STATUS', payload: 'success' });
       setTimeout(() => dispatch({ type: 'SET_SYNC_STATUS', payload: 'idle' }), 3000);
     } catch (err: any) {
+      hasCloudHydratedRef.current = false;
       console.error(err);
       setCloudLoadError(err?.message || 'Refresh failed.');
       dispatch({ type: 'SET_SYNC_STATUS', payload: 'error' });
@@ -232,10 +261,7 @@ export const useSync = () => {
 
     dispatch({ type: 'SET_SYNC_STATUS', payload: 'syncing' });
 
-    const success = await syncUp(appData, session.spreadsheetId, {
-      hydratedFromServer: true,
-      allowEmptyCollectionDeletes: false,
-    });
+    const success = await pushSnapshot(appData);
 
     if (success) {
       const serialized = JSON.stringify(appData);
@@ -257,6 +283,7 @@ export const useSync = () => {
   }, [session, appData, dispatch, forceRefresh]);
 
   return {
+    pushSnapshot,
     handleManualSync,
     forceRefresh,
     cloudLoadError,

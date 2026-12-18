@@ -57,8 +57,6 @@ export async function requireVerifiedIdentity(
 
 /**
  * Enforces active company membership and optional role (`admin` vs `crew`).
- * Also supports safe migration for legacy company owners whose `companies.workosUserId`
- * matches `identity.workosUserId` directly.
  */
 export async function requireMember(
   ctx: GenericQueryCtx<DataModel> | GenericMutationCtx<DataModel>,
@@ -66,6 +64,7 @@ export async function requireMember(
 ): Promise<VerifiedMemberContext> {
   const identity = await requireVerifiedIdentity(ctx);
 
+  if (!identity.emailVerified) throw new ConvexError("Verify your email before opening this workspace.");
   const memberships = await ctx.db
     .query("companyMembers")
     .withIndex("by_workos_user_id", (q) =>
@@ -76,37 +75,7 @@ export async function requireMember(
   const activeMember = memberships.find((m) => m.status === "active");
 
   if (!activeMember) {
-    if (memberships.some((m) => m.status === "revoked")) {
-      throw new ConvexError(
-        "Forbidden: Your workspace access has been revoked by an administrator."
-      );
-    }
-
-    // Read-safe migration fallback: check if user directly owns an existing company by workosUserId
-    const ownedCompany = await ctx.db
-      .query("companies")
-      .withIndex("by_workos_user_id", (q) =>
-        q.eq("workosUserId", identity.workosUserId)
-      )
-      .unique();
-
-    if (ownedCompany) {
-      if (requiredRole && requiredRole !== "admin") {
-        throw new ConvexError("Forbidden: Insufficient permissions for this action.");
-      }
-      return {
-        identity,
-        memberId: ("legacy_owner" as unknown) as Id<"companyMembers">,
-        companyId: ownedCompany._id,
-        role: "admin",
-        displayName: identity.displayName,
-        email: identity.email || ownedCompany.email || "",
-      };
-    }
-
-    throw new ConvexError(
-      "Workspace membership required. Please complete setup or accept an invitation."
-    );
+    throw new ConvexError("Active workspace membership required.");
   }
 
   if (requiredRole && activeMember.role !== requiredRole) {
@@ -125,7 +94,7 @@ export async function requireMember(
 
 /**
  * Determines whether a crew member is authorized to view or act on an estimate.
- * Only Work Orders are accessible, and if `assignedMemberIds` is non-empty,
+ * Only assigned Work Orders are accessible and
  * the crew member must be explicitly assigned.
  */
 export function canCrewAccessEstimate(
@@ -142,7 +111,7 @@ export function canCrewAccessEstimate(
       assigned.includes(member.identity.workosUserId)
     );
   }
-  return true;
+  return false;
 }
 
 /**

@@ -129,27 +129,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
       }
   };
 
-  const TabButton = ({ id, label, icon: Icon }: any) => (
-      <button 
-        onClick={() => setActiveTab(id)}
-        className={`flex items-center gap-2 px-2 sm:px-6 py-3 rounded-t-2xl font-bold text-sm transition-all ${
-            activeTab === id 
-            ? 'bg-white text-slate-900 border-t border-x border-slate-200 -mb-px relative z-10' 
-            : 'bg-slate-100 text-slate-400 hover:bg-slate-200'
-        }`}
-      >
-          <Icon className="w-4 h-4" /> {label}
-      </button>
-  );
-
-  return (
-    <div className="space-y-6 animate-in fade-in zoom-in duration-200">
-        
-        <div className="screen-heading">
-          <h1>Jobs</h1>
-          <button onClick={onNewEstimate} className="primary"><Plus size={19} /> New estimate</button>
-        </div>
-        <button className="inventory-summary" onClick={onGoToWarehouse}>
+  const stock = (
+    <button className="inventory-summary" onClick={() => { stockDialog.current?.close(); onGoToWarehouse(); }}>
           <span className="inventory-link">
             {inventoryHealth.hasShortage ? <AlertTriangle /> : <Warehouse />}
             {inventoryHealth.hasShortage ? 'Stock shortage' : 'Warehouse stock'}
@@ -172,9 +153,58 @@ export const Dashboard: React.FC<DashboardProps> = ({
             <small>Open {state.lifetimeUsage.openCell.toFixed(1)} · Closed {state.lifetimeUsage.closedCell.toFixed(1)}</small>
           </span>
         </button>
+  );
 
+  const filterDialog = React.useRef<HTMLDialogElement>(null);
+  const stockDialog = React.useRef<HTMLDialogElement>(null);
+  const filters = (
+    <div className="job-filters" aria-label="Filter jobs" role="group">
+      {([
+        ['all', 'Active jobs', state.savedEstimates.filter(e => e.status !== 'Paid' && e.status !== 'Archived').length],
+        ['review', 'Ready for review', dashboardStats.reviewNeeded],
+        ['work_orders', 'In progress', state.savedEstimates.filter(e => e.status === 'Work Order' && e.executionStatus !== 'Completed').length],
+        ['invoices', 'Unpaid invoices', state.savedEstimates.filter(e => e.status === 'Invoiced').length],
+      ] as const).map(([filter, label, count]) => (
+        <button key={filter} aria-pressed={dashboardFilter === filter} onClick={() => { setDashboardFilter(filter); filterDialog.current?.close(); }}>
+          {label}<strong>{count}</strong>
+        </button>
+      ))}
+    </div>
+  );
+
+  const TabButton = ({ id, label, icon: Icon }: any) => (
+      <button
+        aria-pressed={activeTab === id} onClick={() => setActiveTab(id)}
+        className={`flex items-center gap-2 px-2 sm:px-6 py-3 rounded-t-2xl font-bold text-sm transition-all ${
+            activeTab === id
+            ? 'bg-white text-slate-900 border-t border-x border-slate-200 -mb-px relative z-10'
+            : 'bg-slate-100 text-slate-400 hover:bg-slate-200'
+        }`}
+      >
+          <Icon className="w-4 h-4" /> {label}
+      </button>
+  );
+
+  return (
+    <div className="jobs-page lg:space-y-6">
+
+        <div className="screen-heading">
+          <h1>Jobs</h1>
+          <button onClick={onNewEstimate} className="primary"><Plus size={19} /> New estimate</button>
+        </div>
+        <div className="desktop-summary">{stock}</div>
+        <dialog className="workspace-menu" ref={stockDialog} aria-label="Stock details">
+          <div><h2>Stock details</h2><button onClick={() => stockDialog.current?.close()}>Close</button></div>
+          {stock}
+        </dialog>
+
+        <button className="mobile-stock" onClick={() => stockDialog.current?.showModal()}>
+          {inventoryHealth.hasShortage ? <AlertTriangle /> : <Warehouse />}
+          <span>{inventoryHealth.hasShortage ? 'Stock shortage' : 'Stock details'}</span>
+          <span>{inventoryHealth.ocStock.toFixed(2)} OC · {inventoryHealth.ccStock.toFixed(2)} CC</span>
+        </button>
         {/* Tabs */}
-        <div className="flex border-b border-slate-200 gap-2">
+        <div className="job-tabs flex border-b border-slate-200 gap-2">
             <TabButton id="overview" label="Operations" icon={HardHat} />
             <TabButton id="financials" label="Profit & loss" icon={TrendingUp} />
         </div>
@@ -182,18 +212,11 @@ export const Dashboard: React.FC<DashboardProps> = ({
         {/* OPERATIONS VIEW */}
         {activeTab === 'overview' && (
             <>
-                <div className="job-filters" aria-label="Filter jobs" role="group">
-                  {([
-                    ['all', 'Active jobs', state.savedEstimates.filter(e => e.status !== 'Paid' && e.status !== 'Archived').length],
-                    ['review', 'Ready for review', dashboardStats.reviewNeeded],
-                    ['work_orders', 'In progress', state.savedEstimates.filter(e => e.status === 'Work Order' && e.executionStatus !== 'Completed').length],
-                    ['invoices', 'Unpaid invoices', state.savedEstimates.filter(e => e.status === 'Invoiced').length],
-                  ] as const).map(([filter, label, count]) => (
-                    <button key={filter} aria-pressed={dashboardFilter === filter} onClick={() => setDashboardFilter(filter)}>
-                      {label}<strong>{count}</strong>
-                    </button>
-                  ))}
-                </div>
+                <div className="desktop-summary">{filters}</div>
+                <dialog ref={filterDialog} className="workspace-menu filter-sheet" aria-label="Filter jobs">
+                  <div><h2>Filter jobs</h2><button onClick={() => filterDialog.current?.close()}>Close</button></div>
+                  {filters}
+                </dialog>
                 <p className="text-sm text-slate-500">Active job value <strong className="text-slate-900">
                   ${dashboardStats.totalValue.toLocaleString(undefined, {maximumFractionDigits: 0})}
                 </strong></p>
@@ -205,13 +228,15 @@ export const Dashboard: React.FC<DashboardProps> = ({
                             dashboardFilter === 'review' ? 'Ready for review' :
                             dashboardFilter === 'work_orders' ? 'Work in progress' : 'Unpaid invoices'}
                         </h2>
-                        <div className="flex gap-2">
-                            {/* SYNC UPDATES BUTTON */}
+                        <div className="flex flex-wrap gap-2">
+                            <button className="mobile-filter" onClick={() => filterDialog.current?.showModal()}>
+                              <Filter size={18} /> Filter jobs
+                            </button>
                             <button onClick={onSync} className="bg-white border border-slate-200 text-slate-600 hover:text-brand hover:border-brand px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-all"> 
                                 <RefreshCw className="w-4 h-4" /> Refresh
                             </button>
 
-                            {dashboardFilter !== 'all' && ( <button onClick={() => setDashboardFilter('all')} className="px-3 py-2 text-xs text-slate-500 hover:bg-slate-100 rounded-lg"> <Filter className="w-4 h-4 inline mr-1" /> Clear </button> )}
+                            {dashboardFilter !== 'all' && ( <button onClick={() => setDashboardFilter('all')} className="desktop-summary px-3 py-2 text-xs text-slate-500 hover:bg-slate-100 rounded-lg"> <Filter className="w-4 h-4 inline mr-1" /> Clear </button> )}
 
                         </div>
                     </div>

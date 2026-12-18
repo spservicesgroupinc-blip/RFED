@@ -15,7 +15,6 @@ import { useEstimates } from '../hooks/useEstimates';
 import { calculateResults } from '../utils/calculatorHelpers';
 import { generateEstimatePDF, generateDocumentPDF } from '../utils/pdfGenerator';
 import {
-  syncUp,
   logoutUser,
   restoreServerSession,
   getWorkspaceContext,
@@ -44,7 +43,7 @@ import { EquipmentTracker } from './EquipmentTracker';
 const SprayFoamCalculator: React.FC = () => {
   const { state, dispatch } = useCalculator();
   const { appData, ui, session } = state;
-  const { handleManualSync, forceRefresh, cloudLoadError } = useSync(); 
+  const { handleManualSync, forceRefresh, cloudLoadError, pushSnapshot } = useSync();
   const { loadEstimateForEditing, saveEstimate, handleDeleteEstimate, handleMarkPaid, saveCustomer, confirmWorkOrder, createPurchaseOrder } = useEstimates();
 
   const [entryMode, setEntryMode] = useState<EntryMode>('admin');
@@ -185,7 +184,12 @@ const SprayFoamCalculator: React.FC = () => {
   const results = useMemo(() => calculateResults(appData), [appData]);
 
   const handleLogout = async () => {
-    await logoutUser();
+    try {
+      await logoutUser();
+    } catch {
+      dispatch({ type: 'SET_NOTIFICATION', payload: { type: 'error', message: 'Sign-out failed. Check your connection and retry.' } });
+      return;
+    }
     setWorkspaceContext(null);
     dispatch({ type: 'LOGOUT' });
   };
@@ -283,17 +287,11 @@ const SprayFoamCalculator: React.FC = () => {
       });
 
       if (savedRecord) {
-          if (session?.spreadsheetId && ui.isInitialized) {
-             dispatch({ type: 'SET_SYNC_STATUS', payload: 'syncing' });
-             const stateSnapshot = {
-                 ...appData,
-                 savedEstimates: appData.savedEstimates.map(e => e.id === savedRecord.id ? savedRecord : e)
-             };
-             await syncUp(stateSnapshot, session.spreadsheetId, {
-               hydratedFromServer: true,
-               allowEmptyCollectionDeletes: false,
-             });
-          }
+          const snapshot = {
+            ...appData,
+            savedEstimates: [savedRecord, ...appData.savedEstimates.filter(e => e.id !== savedRecord.id)]
+          };
+          if (!(await pushSnapshot(snapshot))) return;
           await handleMarkPaid(savedRecord.id);
       }
   };
@@ -466,6 +464,7 @@ const SprayFoamCalculator: React.FC = () => {
               </button>
             </div>
         )}
+        <div className="contents" inert={!!cloudLoadError}>
 
         {ui.view === 'dashboard' && (
             <Dashboard 
@@ -497,7 +496,11 @@ const SprayFoamCalculator: React.FC = () => {
                 onStageWorkOrder={handleStageWorkOrder}
                 onStageInvoice={handleStageInvoice}
                 onStageEstimate={handleStageEstimate} // Pass new handler
-                onAddNewCustomer={() => { dispatch({ type: 'SET_VIEW', payload: 'customers' }); setAutoTriggerCustomerModal(true); }}
+                onBack={() => dispatch({ type: 'SET_VIEW', payload: 'dashboard' })}
+                onAddNewCustomer={customer => {
+                    saveCustomer(customer);
+                    handleInputChange('customerProfile', customer);
+                }}
                 onMarkPaid={handleMarkPaid}
                 onCreateWarehouseItem={handleCreateWarehouseItem}
             />
@@ -516,7 +519,8 @@ const SprayFoamCalculator: React.FC = () => {
         )}
 
         {ui.view === 'work_order_stage' && (
-            <WorkOrderStage 
+            <WorkOrderStage
+                initialCrewIds={appData.savedEstimates.find(e => e.id === ui.editingEstimateId)?.assignedMemberIds}
                 state={appData}
                 results={results}
                 onUpdateState={handleInputChange}
@@ -634,6 +638,7 @@ const SprayFoamCalculator: React.FC = () => {
                 spreadsheetId={session?.spreadsheetId} 
             />
         )}
+        </div>
     </Layout>
   );
 };

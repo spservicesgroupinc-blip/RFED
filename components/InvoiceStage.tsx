@@ -1,11 +1,9 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
-  ArrowLeft, 
   Receipt, 
   CheckCircle2, 
   BarChart3,
-  Loader2,
   Save,
   MessageSquare,
   Plus,
@@ -89,7 +87,7 @@ export const InvoiceStage: React.FC<InvoiceStageProps> = ({
           lines.push({
               id: 'wall',
               item: 'Wall Insulation',
-              description: `Spray approximately ${state.wallSettings.thickness} inches of ${type} to walls.${descExtra}`,
+              description: `Spray approximately ${state.wallSettings.thickness} ${state.wallSettings.thickness === 1 ? "inch" : "inches"} of ${type} to walls.${descExtra}`,
               qty: `${Math.round(results.totalWallArea).toLocaleString()} sqft`,
               amount: parseFloat(lineCost.toFixed(2))
           });
@@ -114,7 +112,7 @@ export const InvoiceStage: React.FC<InvoiceStageProps> = ({
           lines.push({
               id: 'roof',
               item: 'Roof Insulation',
-              description: `Spray approximately ${state.roofSettings.thickness} inches of ${type} to ceiling/roof deck.${descExtra}`,
+              description: `Spray approximately ${state.roofSettings.thickness} ${state.roofSettings.thickness === 1 ? "inch" : "inches"} of ${type} to ceiling/roof deck.${descExtra}`,
               qty: `${Math.round(results.totalRoofArea).toLocaleString()} sqft`,
               amount: parseFloat(lineCost.toFixed(2))
           });
@@ -223,71 +221,10 @@ export const InvoiceStage: React.FC<InvoiceStageProps> = ({
   const actuals = currentRecord?.actuals;
 
   return (
-    <div className="max-w-5xl mx-auto animate-in fade-in slide-in-from-bottom-4 duration-300 pb-20">
+    <div className="max-w-5xl mx-auto animate-in fade-in slide-in-from-bottom-4 duration-300">
       
-      {/* HEADER ACTION BAR */}
-      <div className="mb-8 bg-white border border-slate-200 rounded-3xl shadow-lg shadow-slate-200/50 overflow-hidden sticky top-4 z-30">
-          <div className="p-4 md:p-6 flex flex-col md:flex-row justify-between items-center gap-6">
-              
-              <div className="flex items-center gap-4 w-full md:w-auto">
-                  <button onClick={onCancel} className="p-3 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors">
-                     <ArrowLeft className="w-5 h-5 text-slate-600" />
-                  </button>
-                  <div>
-                      <h1 className="text-xl font-black text-slate-900 uppercase tracking-tight">Invoice & Finalize</h1>
-                      <div className="flex items-center gap-2 mt-1">
-                          <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-widest ${
-                              isPaid ? 'bg-emerald-100 text-emerald-700' : 
-                              isInvoiceGenerated ? 'bg-sky-100 text-sky-700' : 'bg-slate-100 text-slate-500'
-                          }`}>
-                              Status: {statusLabel}
-                          </span>
-                      </div>
-                  </div>
-              </div>
-
-              {/* ACTION BUTTONS */}
-              <div className="flex flex-col md:flex-row gap-3 w-full md:w-auto">
-                  {isPaid ? (
-                      <div className="px-8 py-4 bg-emerald-50 border border-emerald-100 text-emerald-700 rounded-xl font-black uppercase text-xs tracking-widest flex items-center justify-center gap-2 w-full md:w-auto">
-                          <CheckCircle2 className="w-5 h-5" /> Payment Recorded
-                      </div>
-                  ) : (
-                      <>
-                        {!isInvoiceGenerated ? (
-                            <button 
-                                onClick={handleFinalizeOrUpdate}
-                                disabled={isProcessing}
-                                className="px-8 py-4 bg-brand hover:bg-brand-hover text-white rounded-xl font-black uppercase text-xs tracking-widest flex items-center justify-center gap-2 shadow-lg shadow-red-200 transition-all w-full md:w-auto"
-                            >
-                                {processingAction === 'save' ? <Loader2 className="w-5 h-5 animate-spin"/> : <FileText className="w-5 h-5" />}
-                                Finalize & Generate Invoice
-                            </button>
-                        ) : (
-                            <>
-                                <button 
-                                    onClick={handleFinalizeOrUpdate}
-                                    disabled={isProcessing}
-                                    className="px-6 py-4 bg-white border-2 border-slate-100 hover:border-slate-300 text-slate-600 rounded-xl font-bold uppercase text-xs tracking-widest flex items-center justify-center gap-2 transition-all w-full md:w-auto"
-                                >
-                                    {processingAction === 'save' ? <Loader2 className="w-4 h-4 animate-spin"/> : <Save className="w-4 h-4" />}
-                                    Save Changes
-                                </button>
-                                <button 
-                                    onClick={handleMarkPaidClick}
-                                    disabled={isProcessing}
-                                    className="px-8 py-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-black uppercase text-xs tracking-widest flex items-center justify-center gap-2 shadow-lg shadow-emerald-200 transition-all w-full md:w-auto"
-                                >
-                                    {processingAction === 'pay' ? <Loader2 className="w-5 h-5 animate-spin"/> : <Receipt className="w-5 h-5" />}
-                                    Mark as Paid
-                                </button>
-                            </>
-                        )}
-                      </>
-                  )}
-              </div>
-          </div>
-      </div>
+      <h1 className="text-2xl mb-2">Review invoice</h1>
+      <p className="mb-6">Status: {statusLabel}</p>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         
@@ -363,23 +300,23 @@ export const InvoiceStage: React.FC<InvoiceStageProps> = ({
 
                 <div className="space-y-4">
                     {invoiceLines.map((line, idx) => (
-                        <div key={idx} className="p-4 bg-slate-50 rounded-xl border border-slate-200 group hover:border-sky-300 transition-colors">
+                        <div key={idx} className="line-editor p-4 bg-slate-50 rounded-xl border border-slate-200 group hover:border-sky-300 transition-colors">
                             <div className="flex justify-between items-start mb-2">
                                 <input 
                                     type="text" 
                                     className="bg-transparent font-bold text-slate-800 text-sm w-full outline-none placeholder-slate-400"
-                                    value={line.item}
+                                    aria-label={`Line ${idx + 1} name`} value={line.item}
                                     onChange={(e) => updateLine(idx, 'item', e.target.value)}
                                     placeholder="Item Name"
                                 />
-                                <button onClick={() => removeLine(idx)} className="text-slate-300 hover:text-red-500 transition-colors p-1 -mt-1 -mr-1">
+                                <button aria-label={`Remove line ${idx + 1}`} onClick={() => removeLine(idx)} className="text-slate-300 hover:text-red-500 transition-colors p-1 -mt-1 -mr-1">
                                     <Trash2 className="w-4 h-4"/>
                                 </button>
                             </div>
                             
                             <textarea 
                                 className="w-full bg-white border border-slate-200 rounded-lg p-2 text-xs text-slate-600 mb-3 outline-none focus:border-sky-400 resize-none h-16 font-medium"
-                                value={line.description}
+                                aria-label={`Line ${idx + 1} description`} value={line.description}
                                 onChange={(e) => updateLine(idx, 'description', e.target.value)}
                                 placeholder="Description text for PDF..."
                             />
@@ -390,7 +327,7 @@ export const InvoiceStage: React.FC<InvoiceStageProps> = ({
                                     <input 
                                         type="text" 
                                         className="w-full bg-white border border-slate-200 rounded-lg p-2 text-xs font-bold text-slate-700 outline-none focus:border-sky-400"
-                                        value={line.qty}
+                                        aria-label={`Line ${idx + 1} quantity`} value={line.qty}
                                         onChange={(e) => updateLine(idx, 'qty', e.target.value)}
                                     />
                                 </div>
@@ -399,7 +336,7 @@ export const InvoiceStage: React.FC<InvoiceStageProps> = ({
                                     <input 
                                         type="number" 
                                         className="w-full bg-white border border-slate-200 rounded-lg p-2 text-xs font-bold text-slate-900 text-right outline-none focus:border-sky-400"
-                                        value={line.amount}
+                                        aria-label={`Line ${idx + 1} amount in dollars`} value={line.amount}
                                         onChange={(e) => updateLine(idx, 'amount', parseFloat(e.target.value))}
                                     />
                                 </div>
@@ -413,7 +350,7 @@ export const InvoiceStage: React.FC<InvoiceStageProps> = ({
 
         {/* SUMMARY COLUMN */}
         <div className="space-y-6">
-            <div className="bg-slate-900 text-white p-6 rounded-2xl shadow-lg sticky top-28">
+            <div className="bg-slate-900 text-white p-6 rounded-2xl shadow-lg lg:sticky lg:top-28">
                 <h3 className="text-xs font-black text-slate-400 uppercase tracking-widest mb-4">Invoice Total</h3>
                 <div className="space-y-2 mb-4">
                     {invoiceLines.map((line, i) => (
@@ -424,7 +361,7 @@ export const InvoiceStage: React.FC<InvoiceStageProps> = ({
                     ))}
                 </div>
                 <div className="border-t border-slate-700 pt-4 mt-2">
-                    <div className="flex justify-between text-2xl">
+                    <div className="flex justify-between text-xl flex-wrap">
                         <span className="font-bold">Total Due</span>
                         <span className="font-black text-sky-400">${invoiceTotal.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
                     </div>
@@ -435,6 +372,23 @@ export const InvoiceStage: React.FC<InvoiceStageProps> = ({
             </div>
         </div>
 
+      </div>
+      {isInvoiceGenerated && !isPaid && (
+        <button className="secondary mt-6" disabled={isProcessing} onClick={handleFinalizeOrUpdate}>
+          <Save size={18} />{processingAction === 'save' ? 'Saving…' : 'Save changes'}
+        </button>
+      )}
+      <div className="task-actions">
+        <button disabled={isProcessing} onClick={onCancel}>Back to jobs</button>
+        {isPaid ? <span>Payment recorded</span> : isInvoiceGenerated ? (
+          <button className="primary" disabled={isProcessing} onClick={handleMarkPaidClick}>
+            {processingAction === 'pay' ? 'Updating…' : 'Mark as paid'}
+          </button>
+        ) : (
+          <button className="primary" disabled={isProcessing} onClick={handleFinalizeOrUpdate}>
+            {processingAction === 'save' ? 'Saving…' : 'Generate invoice'}
+          </button>
+        )}
       </div>
     </div>
   );

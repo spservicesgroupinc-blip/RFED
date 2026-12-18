@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState } from 'react';
 import {
   Building2,
   ArrowRight,
@@ -49,117 +49,15 @@ const LoginPage: React.FC<LoginPageProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [companyName, setCompanyName] = useState('');
 
-  const popupRef = useRef<Window | null>(null);
-  const pollTimerRef = useRef<number | null>(null);
-  const handledPopupSuccessRef = useRef<boolean>(false);
-
-  const stopPolling = useCallback(() => {
-    if (pollTimerRef.current !== null) {
-      window.clearInterval(pollTimerRef.current);
-      pollTimerRef.current = null;
-    }
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      stopPolling();
-    };
-  }, [stopPolling]);
-
-  const finishAuthHandshake = useCallback(async () => {
-    if (handledPopupSuccessRef.current) return;
-    handledPopupSuccessRef.current = true;
-    stopPolling();
-    popupRef.current = null;
-    setError(null);
-
-    try {
-      const state = await restoreServerSession(true);
-      if (!state.authenticated) {
-        setIsStartingAuth(false);
-        setError('Sign-in completed, but session cookies were blocked. Please allow cookies and try again.');
-        return;
-      }
-      await onAuthReady();
-    } catch (err: any) {
-      setError(err?.message || 'Unable to finish sign-in. Please try again.');
-    } finally {
-      setIsStartingAuth(false);
-    }
-  }, [onAuthReady, stopPolling]);
-
-  useEffect(() => {
-    const handleMessage = (event: MessageEvent) => {
-      if (event.origin !== window.location.origin) return;
-      if (!popupRef.current || event.source !== popupRef.current) return;
-
-      const data = event.data;
-      if (!data || typeof data !== 'object') return;
-
-      if (data.type === 'OAUTH_AUTH_ERROR') {
-        stopPolling();
-        popupRef.current = null;
-        setIsStartingAuth(false);
-        setError(
-          typeof data.error === 'string' && data.error
-            ? data.error
-            : 'Sign-in was cancelled or failed. Please try again.'
-        );
-        return;
-      }
-
-      if (data.type === 'OAUTH_AUTH_SUCCESS') {
-        void finishAuthHandshake();
-      }
-    };
-
-    window.addEventListener('message', handleMessage);
-    return () => {
-      window.removeEventListener('message', handleMessage);
-    };
-  }, [finishAuthHandshake, stopPolling]);
-
   const handleStartWorkosSignIn = async (screenHint: 'sign-in' | 'sign-up') => {
     setError(null);
     setIsStartingAuth(true);
-    handledPopupSuccessRef.current = false;
-
     try {
       const { url } = await getWorkosAuthUrl(screenHint);
-      const popup = window.open(
-        url,
-        'rfe_workos_auth',
-        'width=520,height=680,scrollbars=yes,resizable=yes'
-      );
-
-      if (!popup) {
-        setIsStartingAuth(false);
-        setError(
-          'Popups are blocked by your browser. Please allow popups for this site and click Continue with WorkOS again.'
-        );
-        return;
-      }
-
-      popupRef.current = popup;
-      stopPolling();
-
-      // Poll popup closure so COOP-severed openers still complete cleanly
-      pollTimerRef.current = window.setInterval(async () => {
-        if (!popup.closed) return;
-        stopPolling();
-        popupRef.current = null;
-        if (handledPopupSuccessRef.current) return;
-
-        const restored = await restoreServerSession(false);
-        if (restored.authenticated) {
-          await finishAuthHandshake();
-        } else {
-          setIsStartingAuth(false);
-        }
-      }, 500);
+      window.location.assign(url);
     } catch (err: any) {
+      setError(err?.message || 'Unable to start sign-in. Try again.');
       setIsStartingAuth(false);
-      setError(err?.message || 'Unable to start WorkOS sign-in.');
     }
   };
 
@@ -169,6 +67,8 @@ const LoginPage: React.FC<LoginPageProps> = ({
     try {
       await logoutUser();
       await onAuthReady();
+    } catch {
+      setError("Could not sign out. Check your connection and try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -262,7 +162,7 @@ const LoginPage: React.FC<LoginPageProps> = ({
             <div className="text-sm leading-relaxed">
               <p className="font-bold mb-1">Verify your email to continue</p>
               <p>
-                We sent a verification link to <strong>{ctx.identity.email}</strong> via WorkOS.
+                Follow the WorkOS verification instructions for <strong>{ctx.identity.email}</strong>.
                 Confirm your address before creating or joining a company workspace.
               </p>
             </div>
@@ -525,11 +425,12 @@ const LoginPage: React.FC<LoginPageProps> = ({
 
   return (
     <>
-      <ShopHeader onBack={onBack} />
+      <ShopHeader />
       <main className="auth-wrap">
         <div className="auth-panel">
           <h1 className="app-kicker">RFE Foam Pro</h1>
 
+          {workspaceContext && error && <p role="alert" className="text-red-700">{error}</p>}
           {workspaceContext ? (
             renderAuthenticatedGate(workspaceContext)
           ) : (
@@ -548,8 +449,8 @@ const LoginPage: React.FC<LoginPageProps> = ({
                   {pendingInviteToken
                     ? 'Sign in or create your WorkOS account with the invited email address to join your company workspace.'
                     : isCrewIntent
-                      ? 'Each crew member signs in with their own invited email address through WorkOS—no shared PINs required.'
-                      : 'Sign in with email and password, Google, or passkeys through WorkOS AuthKit with automatic session renewal.'}
+                      ? 'Use the email address your company invited.'
+                      : 'Continue to the secure sign-in page to access your company workspace.'}
                 </p>
               </div>
 
@@ -593,7 +494,7 @@ const LoginPage: React.FC<LoginPageProps> = ({
                     disabled={busy}
                     className="secondary w-full min-h-[48px]"
                   >
-                    New company? Create an account
+                    {isCrewIntent ? 'Create an account with your invited email' : 'New company? Create an account'}
                   </button>
                 ) : (
                   <button
@@ -618,6 +519,7 @@ const LoginPage: React.FC<LoginPageProps> = ({
               </div>
             </div>
           )}
+          <button className="secondary mt-4 w-full min-h-[48px]" type="button" disabled={busy} onClick={onBack}>Back to home</button>
         </div>
 
         {installPrompt && (

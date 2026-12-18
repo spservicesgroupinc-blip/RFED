@@ -26,6 +26,10 @@ export const getWorkspaceContext = query({
   handler: async (ctx) => {
     const identity = await requireVerifiedIdentity(ctx);
 
+    if (!identity.emailVerified) {
+      return { status: "needs_onboarding" as const, identity, emailVerificationRequired: true, claimableCompany: null };
+    }
+
     // 1. Check existing companyMembers rows by immutable workosUserId
     const memberships = await ctx.db
       .query("companyMembers")
@@ -165,6 +169,9 @@ export const ensureLegacyOwnerMembership = mutation({
       )
       .first();
 
+    if (!identity.emailVerified || existingMember?.status === "revoked") {
+      throw new ConvexError("Verified email and active access required.");
+    }
     if (existingMember && existingMember.status === "active") {
       const company = await ctx.db.get(existingMember.companyId);
       return {
@@ -182,7 +189,7 @@ export const ensureLegacyOwnerMembership = mutation({
       )
       .unique();
 
-    if (!ownedCompany) {
+    if (!ownedCompany || (ownedCompany.emailLower && ownedCompany.emailLower !== identity.emailLower)) {
       throw new ConvexError("No existing company found for this WorkOS account.");
     }
 
@@ -233,11 +240,15 @@ export const createCompanyWorkspace = mutation({
       )
       .collect();
 
-    if (existingMemberships.some((m) => m.status === "active")) {
+    if (existingMemberships.length) {
       throw new ConvexError("You already belong to an active workspace.");
     }
 
     const now = Date.now();
+
+    const owner = await ctx.db.query("companies")
+      .withIndex("by_workos_user_id", q => q.eq("workosUserId", identity.workosUserId)).first();
+    if (owner) throw new ConvexError("Open your existing company workspace.");
 
     // Optional explicit claim of an unlinked legacy company (strictly guarded)
     if (args.claimExistingCompanyId) {
@@ -419,26 +430,13 @@ export const acceptInvitation = mutation({
     }
 
     const now = Date.now();
-    const existingMember = await ctx.db
-      .query("companyMembers")
-      .withIndex("by_company_workos_user", (q) =>
-        q
-          .eq("companyId", invite!.companyId)
-          .eq("workosUserId", identity.workosUserId)
-      )
-      .unique();
+    const prior = await ctx.db.query("companyMembers")
+      .withIndex("by_workos_user_id", q => q.eq("workosUserId", identity.workosUserId)).first();
+    if (prior) throw new ConvexError("Membership already exists. Ask your administrator to manage access.");
+    const owned = await ctx.db.query("companies")
+      .withIndex("by_workos_user_id", q => q.eq("workosUserId", identity.workosUserId)).first();
+    if (owned) throw new ConvexError("You already own a workspace.");
 
-    if (existingMember) {
-      await ctx.db.patch(existingMember._id, {
-        role: invite.role,
-        displayName: invite.displayName || identity.displayName,
-        email: identity.email,
-        emailLower: identity.emailLower,
-        status: "active",
-        revokedAt: undefined,
-        lastActiveAt: now,
-      });
-    } else {
       await ctx.db.insert("companyMembers", {
         companyId: invite.companyId,
         workosUserId: identity.workosUserId,
@@ -451,7 +449,6 @@ export const acceptInvitation = mutation({
         joinedAt: now,
         lastActiveAt: now,
       });
-    }
 
     await ctx.db.patch(invite._id, {
       status: "accepted",

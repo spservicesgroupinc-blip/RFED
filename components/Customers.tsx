@@ -1,6 +1,7 @@
+import { CustomerDialog } from './CustomerDialog';
 
 import React, { useState, useEffect } from 'react';
-import { Plus, Archive, ChevronRight, Phone, Mail, MapPin, ArrowLeft } from 'lucide-react';
+import { Plus, Archive, Phone, Mail, MapPin, ArrowLeft } from 'lucide-react';
 import { CalculatorState, CustomerProfile, EstimateRecord } from '../types';
 
 interface CustomersProps {
@@ -27,35 +28,18 @@ export const Customers: React.FC<CustomersProps> = ({
   onAutoOpenComplete
 }) => {
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [formData, setFormData] = useState<CustomerProfile>({
-    id: '', name: '', address: '', city: '', state: '', zip: '', email: '', phone: '', notes: '', status: 'Active'
-  });
-
-  // Intelligent Workflow: Auto-open modal if requested via Quick Actions
   useEffect(() => {
     if (autoOpen) {
-      handleOpenModal();
-      if (onAutoOpenComplete) onAutoOpenComplete();
+      setIsModalOpen(true);
+      onAutoOpenComplete?.();
     }
-  }, [autoOpen]);
+  }, [autoOpen, onAutoOpenComplete]);
 
-  const handleOpenModal = (customer?: CustomerProfile) => {
-    if (customer) {
-      setFormData(customer);
-    } else {
-      setFormData({ 
-        id: Math.random().toString(36).substr(2, 9), 
-        name: '', address: '', city: '', state: '', zip: '', email: '', phone: '', notes: '', status: 'Active' 
-      });
-    }
-    setIsModalOpen(true);
-  };
-
-  const handleSave = () => {
-    if (!formData.name) return alert('Name is required');
-    onSaveCustomer(formData);
-    setIsModalOpen(false);
-  };
+  const [query, setQuery] = useState('');
+  const activeCustomers = state.customers.filter(c => c.status !== 'Archived');
+  const matchingCustomers = activeCustomers.filter(c =>
+    [c.name, c.email, c.phone].some(value => value?.toLowerCase().includes(query.trim().toLowerCase()))
+  );
 
   // Detail View
   if (viewingCustomerId) {
@@ -65,7 +49,7 @@ export const Customers: React.FC<CustomersProps> = ({
 
     return (
         <div className="space-y-6 animate-in fade-in zoom-in duration-200">
-             <button onClick={() => onSelectCustomer(null)} className="text-slate-400 hover:text-slate-900 flex items-center gap-2 mb-4 text-[10px] font-black uppercase tracking-widest transition-colors"> <ArrowLeft className="w-4 h-4" /> Back to Lead List </button>
+             <button onClick={() => onSelectCustomer(null)} className="text-slate-400 hover:text-slate-900 flex items-center gap-2 mb-4 text-[10px] font-black uppercase tracking-widest transition-colors"> <ArrowLeft className="w-4 h-4" /> Back to customers </button>
              
             <div className="bg-white p-10 rounded-3xl border border-slate-200 shadow-sm flex flex-col md:flex-row justify-between items-start gap-8">
                 <div>
@@ -77,7 +61,7 @@ export const Customers: React.FC<CustomersProps> = ({
                     </div>
                 </div>
                 <div className="flex gap-3">
-                    <button onClick={() => handleOpenModal(customer)} className="px-6 py-3 border-2 border-slate-100 rounded-2xl text-[10px] font-black uppercase tracking-widest text-slate-600 hover:bg-slate-50">Edit Lead</button>
+                    <button onClick={() => setIsModalOpen(true)} className="px-6 py-3 border-2 border-slate-100 rounded-2xl text-[10px] font-black uppercase tracking-widest text-slate-600 hover:bg-slate-50">Edit Lead</button>
                     <button onClick={() => onStartEstimate(customer)} className="px-6 py-3 bg-slate-900 text-white rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-slate-800 shadow-lg shadow-slate-200">Start Estimate</button>
                 </div>
             </div>
@@ -103,41 +87,31 @@ export const Customers: React.FC<CustomersProps> = ({
             </div>
 
             {/* Modal */}
-            {isModalOpen && (
-                <div className="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-                    <div className="bg-white rounded-3xl w-full max-w-md max-h-[90dvh] overflow-y-auto p-8 shadow-2xl animate-in fade-in zoom-in duration-300">
-                        <h3 className="text-xl font-black text-slate-900 uppercase tracking-tight mb-8">Edit profile</h3>
-                        <div className="space-y-5">
-                            <div> <label className="block text-[10px] font-black text-slate-400 uppercase mb-2 ml-1 tracking-widest">Full name</label> <input type="text" className="w-full border-2 border-slate-100 rounded-2xl p-4 font-bold" value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} autoFocus /> </div>
-                            <div> <label className="block text-[10px] font-black text-slate-400 uppercase mb-2 ml-1 tracking-widest">Address</label> <input type="text" className="w-full border-2 border-slate-100 rounded-2xl p-4 font-bold" value={formData.address} onChange={e => setFormData({...formData, address: e.target.value})} /> </div>
-                            <div className="grid grid-cols-2 gap-4">
-                            <div> <label className="block text-[10px] font-black text-slate-400 uppercase mb-2 ml-1 tracking-widest">Phone</label> <input type="text" className="w-full border-2 border-slate-100 rounded-2xl p-4 font-bold" value={formData.phone} onChange={e => setFormData({...formData, phone: e.target.value})} /> </div>
-                            <div> <label className="block text-[10px] font-black text-slate-400 uppercase mb-2 ml-1 tracking-widest">Email</label> <input type="email" className="w-full border-2 border-slate-100 rounded-2xl p-4 font-bold" value={formData.email} onChange={e => setFormData({...formData, email: e.target.value})} /> </div>
-                            </div>
-                            <div className="flex gap-3 pt-6">
-                                <button onClick={() => setIsModalOpen(false)} className="flex-1 p-4 border-2 border-slate-100 rounded-2xl font-black uppercase text-xs tracking-widest text-slate-400 hover:bg-slate-50 transition-colors">Cancel</button>
-                                <button onClick={handleSave} className="flex-1 p-4 bg-brand text-white rounded-2xl font-black uppercase text-xs tracking-widest hover:bg-brand-hover shadow-lg shadow-red-200 transition-all">Save profile</button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            )}
+            {isModalOpen && <CustomerDialog customer={customer} onSave={onSaveCustomer} onClose={() => setIsModalOpen(false)} />}
         </div>
     );
   }
 
   // List View
   return (
-    <div className="space-y-6 animate-in fade-in zoom-in duration-200">
+    <div className="customers-page lg:space-y-6">
         <div className="screen-heading">
             <h1>Customers</h1>
-            <button onClick={() => handleOpenModal()} className="primary"><Plus size={18} /> Add customer</button>
+            <button onClick={() => setIsModalOpen(true)} className="primary"><Plus size={18} /> Add customer</button>
         </div>
+        {(activeCustomers.length > 7 || query) && (
+          <input type="search" className="w-full px-4 border border-slate-200" value={query}
+            onChange={event => setQuery(event.target.value)} placeholder="Search by name, email or phone"
+            aria-label="Search customers" />
+        )}
         <ul className="customer-list">
-          {state.customers.every(c => c.status === 'Archived') && (
+          {activeCustomers.length > 0 && !matchingCustomers.length && (
+            <li>No matches. <button onClick={() => setQuery('')}>Clear search</button></li>
+          )}
+          {!activeCustomers.length && (
             <li className="text-slate-500">No active customers.</li>
           )}
-          {state.customers.filter(c => c.status !== 'Archived').map(c => {
+          {matchingCustomers.map(c => {
             const jobs = state.savedEstimates.filter(e => e.customerId === c.id || e.customer?.id === c.id).length;
             return (
               <li key={c.id}>
@@ -147,7 +121,6 @@ export const Customers: React.FC<CustomersProps> = ({
                     <span>{c.phone || c.email || 'No contact details'}</span>
                   </span>
                   <span>{jobs} {jobs === 1 ? 'job' : 'jobs'}</span>
-                  <ChevronRight size={20} />
                 </button>
                 <button onClick={() => onArchiveCustomer(c.id)} aria-label={`Archive ${c.name}`}>
                   <Archive size={18} />
@@ -156,25 +129,7 @@ export const Customers: React.FC<CustomersProps> = ({
             );
           })}
         </ul>
-        {isModalOpen && (
-            <div className="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-                <div className="bg-white rounded-3xl w-full max-w-md max-h-[90dvh] overflow-y-auto p-8 shadow-2xl animate-in fade-in zoom-in duration-300">
-                    <h3 className="text-xl font-black text-slate-900 uppercase tracking-tight mb-8">Customer profile</h3>
-                    <div className="space-y-5">
-                        <div> <label className="block text-[10px] font-black text-slate-400 uppercase mb-2 ml-1 tracking-widest">Full name</label> <input type="text" className="w-full border-2 border-slate-100 rounded-2xl p-4 font-bold" value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} autoFocus /> </div>
-                        <div> <label className="block text-[10px] font-black text-slate-400 uppercase mb-2 ml-1 tracking-widest">Address</label> <input type="text" className="w-full border-2 border-slate-100 rounded-2xl p-4 font-bold" value={formData.address} onChange={e => setFormData({...formData, address: e.target.value})} /> </div>
-                        <div className="grid grid-cols-2 gap-4">
-                        <div> <label className="block text-[10px] font-black text-slate-400 uppercase mb-2 ml-1 tracking-widest">Phone</label> <input type="text" className="w-full border-2 border-slate-100 rounded-2xl p-4 font-bold" value={formData.phone} onChange={e => setFormData({...formData, phone: e.target.value})} /> </div>
-                        <div> <label className="block text-[10px] font-black text-slate-400 uppercase mb-2 ml-1 tracking-widest">Email</label> <input type="email" className="w-full border-2 border-slate-100 rounded-2xl p-4 font-bold" value={formData.email} onChange={e => setFormData({...formData, email: e.target.value})} /> </div>
-                        </div>
-                        <div className="flex gap-3 pt-6">
-                            <button onClick={() => setIsModalOpen(false)} className="flex-1 p-4 border-2 border-slate-100 rounded-2xl font-black uppercase text-xs tracking-widest text-slate-400 hover:bg-slate-50 transition-colors">Cancel</button>
-                            <button onClick={handleSave} className="flex-1 p-4 bg-brand text-white rounded-2xl font-black uppercase text-xs tracking-widest hover:bg-brand-hover shadow-lg shadow-red-200 transition-all">Save profile</button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        )}
+        {isModalOpen && <CustomerDialog onSave={onSaveCustomer} onClose={() => setIsModalOpen(false)} />}
     </div>
   );
 };

@@ -1,9 +1,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
-  ArrowLeft, 
   FileText, 
-  Loader2,
   Save,
   Plus,
   Trash2,
@@ -71,7 +69,7 @@ export const EstimateStage: React.FC<EstimateStageProps> = ({
           lines.push({
               id: 'wall',
               item: 'Wall Insulation',
-              description: `Spray approximately ${state.wallSettings.thickness} inches of ${type} to walls.${descExtra}`,
+              description: `Spray approximately ${state.wallSettings.thickness} ${state.wallSettings.thickness === 1 ? "inch" : "inches"} of ${type} to walls.${descExtra}`,
               qty: `${Math.round(results.totalWallArea).toLocaleString()} sqft`,
               amount: parseFloat(lineCost.toFixed(2))
           });
@@ -96,7 +94,7 @@ export const EstimateStage: React.FC<EstimateStageProps> = ({
           lines.push({
               id: 'roof',
               item: 'Roof Insulation',
-              description: `Spray approximately ${state.roofSettings.thickness} inches of ${type} to ceiling/roof deck.${descExtra}`,
+              description: `Spray approximately ${state.roofSettings.thickness} ${state.roofSettings.thickness === 1 ? "inch" : "inches"} of ${type} to ceiling/roof deck.${descExtra}`,
               qty: `${Math.round(results.totalRoofArea).toLocaleString()} sqft`,
               amount: parseFloat(lineCost.toFixed(2))
           });
@@ -181,43 +179,9 @@ export const EstimateStage: React.FC<EstimateStageProps> = ({
   };
 
   return (
-    <div className="max-w-5xl mx-auto animate-in fade-in slide-in-from-bottom-4 duration-300 pb-20">
+    <div className="max-w-5xl mx-auto animate-in fade-in slide-in-from-bottom-4 duration-300">
       
-      {/* HEADER ACTION BAR */}
-      <div className="mb-8 bg-white border border-slate-200 rounded-3xl shadow-lg shadow-slate-200/50 overflow-hidden sticky top-4 z-30">
-          <div className="p-4 md:p-6 flex flex-col md:flex-row justify-between items-center gap-6">
-              
-              <div className="flex items-center gap-4 w-full md:w-auto">
-                  <button aria-label="Back to estimate" onClick={onCancel} className="p-3 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors">
-                     <ArrowLeft className="w-5 h-5 text-slate-600" />
-                  </button>
-                  <div>
-                      <h1 className="text-xl font-black text-slate-900 uppercase tracking-tight">Review estimate</h1>
-                      <p className="text-slate-500 text-sm font-medium">Review and edit the customer-facing proposal.</p>
-                  </div>
-              </div>
-
-              {/* ACTION BUTTONS */}
-              <div className="flex flex-col md:flex-row gap-3 w-full md:w-auto">
-                  <button 
-                      onClick={() => handleAction('save')}
-                      disabled={isProcessing}
-                      className="px-6 py-4 bg-white border-2 border-slate-100 hover:border-slate-300 text-slate-600 rounded-xl font-bold uppercase text-xs tracking-widest flex items-center justify-center gap-2 transition-all w-full md:w-auto"
-                  >
-                      {actionType === 'save' ? <Loader2 className="w-4 h-4 animate-spin"/> : <Save className="w-4 h-4" />}
-                      Save estimate
-                  </button>
-                  <button 
-                      onClick={() => handleAction('print')}
-                      disabled={isProcessing}
-                      className="primary w-full md:w-auto"
-                  >
-                      {actionType === 'print' ? <Loader2 className="w-5 h-5 animate-spin"/> : <Download className="w-5 h-5" />}
-                      Save and download PDF
-                  </button>
-              </div>
-          </div>
-      </div>
+      <h1 className="text-2xl mb-6">Review estimate</h1>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         
@@ -236,23 +200,23 @@ export const EstimateStage: React.FC<EstimateStageProps> = ({
 
                 <div className="space-y-4">
                     {estimateLines.map((line, idx) => (
-                        <div key={idx} className="p-4 bg-slate-50 rounded-xl border border-slate-200 group hover:border-slate-300 transition-colors">
+                        <div key={idx} className="line-editor p-4 bg-slate-50 rounded-xl border border-slate-200 group hover:border-slate-300 transition-colors">
                             <div className="flex justify-between items-start mb-2">
                                 <input 
                                     type="text" 
                                     className="bg-transparent font-bold text-slate-800 text-sm w-full outline-none placeholder-slate-400"
-                                    value={line.item}
+                                    aria-label={`Line ${idx + 1} name`} value={line.item}
                                     onChange={(e) => updateLine(idx, 'item', e.target.value)}
                                     placeholder="Item Name"
                                 />
-                                <button onClick={() => removeLine(idx)} className="text-slate-300 hover:text-red-500 transition-colors p-1 -mt-1 -mr-1">
+                                <button aria-label={`Remove line ${idx + 1}`} onClick={() => removeLine(idx)} className="text-slate-300 hover:text-red-500 transition-colors p-1 -mt-1 -mr-1">
                                     <Trash2 className="w-4 h-4"/>
                                 </button>
                             </div>
                             
                             <textarea 
                                 className="w-full bg-white border border-slate-200 rounded-lg p-2 text-xs text-slate-600 mb-3 outline-none focus:border-brand resize-none h-16 font-medium"
-                                value={line.description}
+                                aria-label={`Line ${idx + 1} description`} value={line.description}
                                 onChange={(e) => updateLine(idx, 'description', e.target.value)}
                                 placeholder="Description text for PDF..."
                             />
@@ -263,7 +227,7 @@ export const EstimateStage: React.FC<EstimateStageProps> = ({
                                     <input 
                                         type="text" 
                                         className="w-full bg-white border border-slate-200 rounded-lg p-2 text-xs font-bold text-slate-700 outline-none focus:border-brand"
-                                        value={line.qty}
+                                        aria-label={`Line ${idx + 1} quantity`} value={line.qty}
                                         onChange={(e) => updateLine(idx, 'qty', e.target.value)}
                                     />
                                 </div>
@@ -272,7 +236,7 @@ export const EstimateStage: React.FC<EstimateStageProps> = ({
                                     <input 
                                         type="number" 
                                         className="w-full bg-white border border-slate-200 rounded-lg p-2 text-xs font-bold text-slate-900 text-right outline-none focus:border-brand"
-                                        value={line.amount}
+                                        aria-label={`Line ${idx + 1} amount in dollars`} value={line.amount}
                                         onChange={(e) => updateLine(idx, 'amount', parseFloat(e.target.value))}
                                     />
                                 </div>
@@ -286,7 +250,7 @@ export const EstimateStage: React.FC<EstimateStageProps> = ({
 
         {/* SUMMARY COLUMN */}
         <div className="space-y-6">
-            <div className="bg-slate-900 text-white p-6 rounded-2xl shadow-lg sticky top-28">
+            <div className="bg-slate-900 text-white p-6 rounded-2xl shadow-lg lg:sticky lg:top-28">
                 <h3 className="text-xs font-black text-slate-400 uppercase tracking-widest mb-4">Estimate Total</h3>
                 <div className="space-y-2 mb-4">
                     {estimateLines.map((line, i) => (
@@ -297,9 +261,9 @@ export const EstimateStage: React.FC<EstimateStageProps> = ({
                     ))}
                 </div>
                 <div className="border-t border-slate-700 pt-4 mt-2">
-                    <div className="flex justify-between text-2xl">
+                    <div className="flex justify-between text-xl flex-wrap">
                         <span className="font-bold">Total</span>
-                        <span className="font-black text-brand">${estimateTotal.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
+                        <span className="font-black text-brand-yellow">${estimateTotal.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
                     </div>
                 </div>
                 <p className="text-[10px] text-slate-500 mt-4 text-center">
@@ -308,6 +272,15 @@ export const EstimateStage: React.FC<EstimateStageProps> = ({
             </div>
         </div>
 
+      </div>
+      <button className="secondary mt-6" disabled={isProcessing} onClick={() => handleAction('save')}>
+        <Save size={18} />{actionType === 'save' ? 'Saving…' : 'Save without PDF'}
+      </button>
+      <div className="task-actions">
+        <button disabled={isProcessing} onClick={onCancel} aria-label="Back to estimate">Back</button>
+        <button className="primary" disabled={isProcessing} onClick={() => handleAction('print')}>
+          <Download size={18} />{actionType === 'print' ? 'Saving…' : 'Save and download PDF'}
+        </button>
       </div>
     </div>
   );
