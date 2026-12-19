@@ -568,7 +568,7 @@ const SprayFoamCalculator: React.FC = () => {
       );
   }
 
-  const hasMobileBottomNav = !['calculator', 'estimate_stage', 'invoice_stage', 'work_order_stage'].includes(ui.view);
+  const showInstallBanner = !['calculator', 'estimate_stage', 'invoice_stage', 'work_order_stage'].includes(ui.view);
 
   return (
     <Layout 
@@ -771,7 +771,7 @@ const SprayFoamCalculator: React.FC = () => {
             />
         )}
         </div>
-        {hasMobileBottomNav && <PWAInstallPrompt hasBottomNav />}
+        {showInstallBanner && <PWAInstallPrompt />}
     </Layout>
   );
 };
