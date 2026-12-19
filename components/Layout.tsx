@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   LayoutDashboard, Plus, Warehouse, Users, User, LogOut, Settings,
-  CheckCircle2, AlertCircle, X, Calculator, UserPlus, Receipt, Copy, Download,
+  CheckCircle2, AlertCircle, X, Calculator, UserPlus, Receipt, Copy,
 } from 'lucide-react';
 import { UserSession } from '../types';
 import { BrandLogo } from './Brand';
+import { PWAInstallButton } from './PWAInstallPrompt';
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -16,8 +17,8 @@ interface LayoutProps {
   notification: { type: 'success' | 'error', message: string } | null;
   clearNotification: () => void;
   onQuickAction: (action: 'new_estimate' | 'new_customer' | 'new_invoice') => void;
-  installPrompt: any;
-  onInstall: () => void;
+  installPrompt?: any;
+  onInstall?: () => void;
 }
 
 const destinations = [
@@ -37,7 +38,7 @@ const syncLabels = { idle: 'Ready', syncing: 'Syncing…', error: 'Sync failed',
 
 export const Layout: React.FC<LayoutProps> = ({
   children, userSession, view, setView, syncStatus, onLogout, notification,
-  clearNotification, onQuickAction, installPrompt, onInstall,
+  clearNotification, onQuickAction,
 }) => {
   const createDialog = useRef<HTMLDialogElement>(null);
   const accountDialog = useRef<HTMLDialogElement>(null);
@@ -112,7 +113,10 @@ export const Layout: React.FC<LayoutProps> = ({
         <p role="status">{copyStatus}</p>
         <button onClick={() => { accountDialog.current?.close(); setView('profile'); }}><User /> Company profile</button>
         <button onClick={() => { accountDialog.current?.close(); setView('settings'); }}><Settings /> Settings</button>
-        {installPrompt && <button onClick={onInstall}><Download /> Install Foam Pro</button>}
+        <PWAInstallButton
+          variant="menu"
+          onActionTriggered={() => accountDialog.current?.close()}
+        />
         <button onClick={onLogout}><LogOut /> Sign out</button>
       </dialog>
     </div>

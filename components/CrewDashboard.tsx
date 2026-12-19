@@ -4,13 +4,14 @@ import React, { useState, useEffect } from 'react';
 import { 
     LogOut, RefreshCw, MapPin, Calendar, HardHat, FileText, 
     ChevronLeft, CheckCircle2, Package, AlertTriangle, User, 
-    ArrowRight, Play, Clock, Loader2, Download,
+    ArrowRight, Play, Clock, Loader2,
     MessageSquare, History, Lock, Unlock
 } from 'lucide-react';
 import { CalculatorState, EstimateRecord, InventoryItem, UserSession } from '../types';
 import { logCrewTime, completeJob, startJob } from '../services/api';
 import { getActiveSession } from '../services/sessionStore';
 import { generateWorkOrderPDF } from '../utils/pdfGenerator';
+import { PWAInstallButton } from './PWAInstallPrompt';
 
 interface CrewDashboardProps {
   state: CalculatorState;
@@ -18,8 +19,8 @@ interface CrewDashboardProps {
   onLogout: () => void;
   syncStatus: string;
   onSync: () => Promise<void>;
-  installPrompt: any;
-  onInstall: () => void;
+  installPrompt?: any;
+  onInstall?: () => void;
 }
 
 const isSafeHttpsUrl = (url?: string): boolean => {
@@ -32,7 +33,7 @@ const isSafeHttpsUrl = (url?: string): boolean => {
   }
 };
 
-export const CrewDashboard: React.FC<CrewDashboardProps> = ({ state, session, onLogout, syncStatus, onSync, installPrompt, onInstall }) => {
+export const CrewDashboard: React.FC<CrewDashboardProps> = ({ state, session, onLogout, syncStatus, onSync }) => {
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [showHistory, setShowHistory] = useState(false);
   const [isDeviceLocked, setIsDeviceLocked] = useState(false);
@@ -247,7 +248,7 @@ export const CrewDashboard: React.FC<CrewDashboardProps> = ({ state, session, on
   // --- QUICK DEVICE UNLOCK SCREEN FOR RETURNING WORKERS ---
   if (isDeviceLocked) {
       return (
-        <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-6">
+        <div className="min-h-[100dvh] bg-slate-950 text-white flex items-center justify-center p-6">
             <div className="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-3xl p-8 text-center space-y-6 shadow-2xl">
                 <div className="w-16 h-16 rounded-2xl bg-slate-800 flex items-center justify-center mx-auto text-brand-yellow">
                     <Lock className="w-8 h-8" />
@@ -289,7 +290,7 @@ export const CrewDashboard: React.FC<CrewDashboardProps> = ({ state, session, on
   // --- JOB DETAIL VIEW ---
   if (selectedJob) {
       return (
-        <div className="min-h-screen bg-slate-50 text-slate-900 pb-28 animate-in slide-in-from-right-4 duration-300">
+        <div className="min-h-[100dvh] bg-slate-50 text-slate-900 pb-[calc(7rem+env(safe-area-inset-bottom))] animate-in slide-in-from-right-4 duration-300">
             {/* Same detail view logic as before ... keeping it consistent */}
             <div className="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
                 <div className="max-w-3xl mx-auto px-4 py-4 flex justify-between items-center">
@@ -641,7 +642,7 @@ export const CrewDashboard: React.FC<CrewDashboardProps> = ({ state, session, on
 
   // --- JOB LIST VIEW ---
   return (
-    <div className="min-h-screen bg-slate-50 font-sans text-slate-900 pb-20">
+    <div className="min-h-[100dvh] bg-slate-50 font-sans text-slate-900 pb-[calc(5rem+env(safe-area-inset-bottom))]">
         
         {/* Header */}
         <header className="crew-header bg-brand-black text-white p-4 sm:p-6 pb-12 sm:pb-12 relative overflow-hidden">
@@ -655,11 +656,7 @@ export const CrewDashboard: React.FC<CrewDashboardProps> = ({ state, session, on
                             {syncStatus === 'syncing' ? 'Syncing…' : syncStatus === 'error' ? 'Offline' : syncStatus === 'success' ? 'Synced' : syncStatus === 'pending' ? 'Pending' : 'Ready'}
                         </div>
                     </div>
-                    {installPrompt && (
-                        <button onClick={onInstall} className="p-2 bg-emerald-500/20 text-emerald-400 rounded-xl hover:bg-emerald-500/40 transition-colors" title="Install App">
-                            <Download className="w-5 h-5" />
-                        </button>
-                    )}
+                    <PWAInstallButton variant="header-icon" />
                     <button
                         type="button"
                         aria-label="Lock device screen"

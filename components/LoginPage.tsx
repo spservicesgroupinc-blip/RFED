@@ -4,7 +4,6 @@ import {
   ArrowRight,
   Loader2,
   AlertCircle,
-  Download,
   MailCheck,
   ShieldCheck,
   HardHat,
@@ -14,6 +13,8 @@ import {
   Ban,
 } from 'lucide-react';
 import { ShopHeader } from './Brand';
+import { PWAInstallButton } from './PWAInstallPrompt';
+import { isStandaloneDisplayMode } from '../hooks/usePWAInstall';
 import type { EntryMode } from './LandingPage';
 import type { WorkspaceContextResult } from '../types';
 import {
@@ -30,8 +31,8 @@ interface LoginPageProps {
   onAuthReady: () => Promise<void>;
   workspaceContext: WorkspaceContextResult | null;
   pendingInviteToken?: string | null;
-  installPrompt: any;
-  onInstall: () => void;
+  installPrompt?: any;
+  onInstall?: () => void;
 }
 
 const LoginPage: React.FC<LoginPageProps> = ({
@@ -40,8 +41,6 @@ const LoginPage: React.FC<LoginPageProps> = ({
   onAuthReady,
   workspaceContext,
   pendingInviteToken,
-  installPrompt,
-  onInstall,
 }) => {
   const [isStartingAuth, setIsStartingAuth] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -126,6 +125,14 @@ const LoginPage: React.FC<LoginPageProps> = ({
 
     try {
       const { url } = await getWorkosAuthUrl(screenHint);
+
+      // In installed standalone PWA mode (especially iOS Home Screen), use top-level
+      // navigation so OAuth session cookies remain bound to the PWA without severed popups.
+      if (isStandaloneDisplayMode() && window.self === window.top) {
+        window.location.assign(url);
+        return;
+      }
+
       const popup = window.open(
         url,
         'rfe_workos_auth',
@@ -645,11 +652,7 @@ const LoginPage: React.FC<LoginPageProps> = ({
           <button className="secondary mt-4 w-full min-h-[48px]" type="button" disabled={busy} onClick={onBack}>Back to home</button>
         </div>
 
-        {installPrompt && (
-          <button className="secondary mx-auto mt-4" onClick={onInstall}>
-            <Download size={18} /> Install Foam Pro
-          </button>
-        )}
+        <PWAInstallButton variant="secondary" className="mx-auto mt-4" />
       </main>
     </>
   );

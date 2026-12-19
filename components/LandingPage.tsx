@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PWAInstallButton } from './PWAInstallPrompt';
 
 export type EntryMode = 'admin' | 'crew' | 'signup';
 
@@ -163,7 +164,7 @@ export function LandingPage({ onEnterApp }: { onEnterApp: (mode: EntryMode) => v
                 </button>
               </div>
 
-              <div className="pt-4 border-t border-[#dfd9d0] flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-[#615a53]">
+              <div className="pt-4 border-t border-[#dfd9d0] flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-[#615a53]">
                 <span>Already have an account?</span>
                 <button
                   type="button"
@@ -172,6 +173,10 @@ export function LandingPage({ onEnterApp }: { onEnterApp: (mode: EntryMode) => v
                 >
                   Sign in as admin
                 </button>
+                <PWAInstallButton
+                  variant="footer-link"
+                  className="underline underline-offset-4"
+                />
               </div>
             </div>
 
@@ -367,6 +372,7 @@ export function LandingPage({ onEnterApp }: { onEnterApp: (mode: EntryMode) => v
             >
               Crew sign in
             </button>
+            <PWAInstallButton variant="footer-link" />
           </div>
         </div>
       </footer>

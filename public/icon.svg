@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1A1A1E" />
+      <stop offset="100%" stop-color="#111113" />
+    </linearGradient>
+    <linearGradient id="redBadge" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F00A1D" />
+      <stop offset="100%" stop-color="#B4161E" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="96" fill="url(#bg)" />
+  <!-- Signature RFE slanted red parallelogram -->
+  <polygon points="108,108 438,108 404,366 74,366" fill="url(#redBadge)" />
+  <!-- Crisp geometric RFE lettering -->
+  <g fill="#FFFFFF">
+    <!-- R -->
+    <path d="M126 184 H182 C202 184 214 195 214 213 C214 227 206 237 192 241 L217 290 H188 L166 246 H152 V290 H126 Z M152 206 V225 H177 C184 225 188 221 188 215.5 C188 210 184 206 177 206 Z" />
+    <!-- F -->
+    <path d="M232 184 H304 V207 H258 V227 H296 V249 H258 V290 H232 Z" />
+    <!-- E -->
+    <path d="M318 184 H392 V207 H344 V225 H384 V247 H344 V267 H394 V290 H318 Z" />
+  </g>
+  <!-- Gold accent bar -->
+  <polygon points="96,392 406,392 401,414 91,414" fill="#D4AF37" />
+</svg>

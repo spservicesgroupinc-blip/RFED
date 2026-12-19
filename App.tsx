@@ -1,6 +1,7 @@
 
 import React from 'react';
 import SprayFoamCalculator from './components/SprayFoamCalculator';
+import { OfflineIndicator } from './components/PWAInstallPrompt';
 import { CalculatorProvider } from './context/CalculatorContext';
 
 interface AppErrorBoundaryState {
@@ -62,6 +63,7 @@ class AppErrorBoundary extends React.Component<
 function App() {
   return (
     <div className="min-h-[100dvh] bg-slate-50">
+      <OfflineIndicator />
       <AppErrorBoundary>
         <CalculatorProvider>
           <SprayFoamCalculator />
