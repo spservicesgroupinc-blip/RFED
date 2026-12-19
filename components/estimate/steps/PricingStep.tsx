@@ -80,31 +80,31 @@ export const PricingStep: React.FC<PricingStepProps> = ({
       : `${hasWalls ? wallWasteVal : roofWasteVal}% waste`;
 
   return (
-    <div className="space-y-5">
-      <h1 className="text-[26px] leading-[1.15] font-bold tracking-[-0.03em] text-[#141211]">
-        Insulation & pricing
+    <div className="space-y-8">
+      <h1 className="text-[26px] leading-[1.15] font-bold tracking-[-0.03em] text-[#1F1E1B]">
+        Insulation &amp; pricing
       </h1>
 
-      {/* Conditional foam configuration based on actual calculated coverage */}
-      <div className="bg-white rounded-[16px] border border-[#dfd9d0] divide-y divide-[#dfd9d0]">
+      {/* Foam sections directly on canvas separated by hairlines */}
+      <div className="border-t border-b border-[#E5E0D6] divide-y divide-[#E5E0D6]">
         {hasWalls && (
-          <div className="p-4 sm:p-5 space-y-3">
+          <div className="py-5 space-y-4">
             <div className="flex items-baseline justify-between gap-2">
-              <span className="text-base font-bold text-[#141211]">Walls</span>
-              <span className="text-base font-bold text-[#615a53] tabular-nums">
+              <span className="text-base font-semibold text-[#1F1E1B]">Walls</span>
+              <span className="text-sm font-medium text-[#8E887D] tabular-nums">
                 {wallArea.toLocaleString()} ft²
               </span>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
-                <label htmlFor="wall-foam-type" className="block text-sm font-semibold text-[#141211]">
+                <label htmlFor="wall-foam-type" className="block text-sm font-medium text-[#5C5850]">
                   Foam type
                 </label>
                 <select
                   id="wall-foam-type"
                   value={draft.wallSettings.type}
                   onChange={(e) => onWallTypeChange(e.target.value as FoamType)}
-                  className="w-full min-h-[52px] px-3.5 rounded-[10px] border border-[#92897f] bg-white text-base font-semibold text-[#141211]"
+                  className="w-full min-h-[48px] px-3.5 rounded-[9px] bg-[#F2EFE9] border border-transparent focus:border-[#C9C2B5] focus:bg-[#FAF9F6] text-base font-medium text-[#1F1E1B] outline-none transition-colors duration-150"
                 >
                   <option value={FoamType.CLOSED_CELL}>Closed cell</option>
                   <option value={FoamType.OPEN_CELL}>Open cell</option>
@@ -124,23 +124,23 @@ export const PricingStep: React.FC<PricingStepProps> = ({
         )}
 
         {hasRoof && (
-          <div className="p-4 sm:p-5 space-y-3">
+          <div className="py-5 space-y-4">
             <div className="flex items-baseline justify-between gap-2">
-              <span className="text-base font-bold text-[#141211]">Roof / ceiling</span>
-              <span className="text-base font-bold text-[#615a53] tabular-nums">
+              <span className="text-base font-semibold text-[#1F1E1B]">Roof / ceiling</span>
+              <span className="text-sm font-medium text-[#8E887D] tabular-nums">
                 {roofArea.toLocaleString()} ft²
               </span>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
-                <label htmlFor="roof-foam-type" className="block text-sm font-semibold text-[#141211]">
+                <label htmlFor="roof-foam-type" className="block text-sm font-medium text-[#5C5850]">
                   Foam type
                 </label>
                 <select
                   id="roof-foam-type"
                   value={draft.roofSettings.type}
                   onChange={(e) => onRoofTypeChange(e.target.value as FoamType)}
-                  className="w-full min-h-[52px] px-3.5 rounded-[10px] border border-[#92897f] bg-white text-base font-semibold text-[#141211]"
+                  className="w-full min-h-[48px] px-3.5 rounded-[9px] bg-[#F2EFE9] border border-transparent focus:border-[#C9C2B5] focus:bg-[#FAF9F6] text-base font-medium text-[#1F1E1B] outline-none transition-colors duration-150"
                 >
                   <option value={FoamType.OPEN_CELL}>Open cell</option>
                   <option value={FoamType.CLOSED_CELL}>Closed cell</option>
@@ -160,18 +160,18 @@ export const PricingStep: React.FC<PricingStepProps> = ({
         )}
 
         {!hasWalls && !hasRoof && (
-          <div className="p-5 text-sm text-[#615a53]">
+          <div className="py-5 text-sm text-[#8E887D]">
             No surface coverage calculated yet. Go back to Measurements to enter dimensions.
           </div>
         )}
       </div>
 
-      {/* Pricing mode toggle */}
-      <div className="space-y-3">
+      {/* Pricing mode toggle & conditional sq-ft rate fields directly on canvas */}
+      <div className="space-y-5">
         <div
           role="group"
           aria-label="Pricing mode"
-          className="grid grid-cols-2 gap-1.5 p-1 bg-[#ebe4d9] rounded-[12px] border border-[#dfd9d0]"
+          className="grid grid-cols-2 gap-1 p-1 bg-[#F2EFE9] rounded-[10px]"
         >
           {[
             { id: 'level_pricing' as const, label: 'Cost plus' },
@@ -184,10 +184,10 @@ export const PricingStep: React.FC<PricingStepProps> = ({
                 type="button"
                 aria-pressed={active}
                 onClick={() => onPricingModeChange(mode.id)}
-                className={`min-h-[48px] rounded-[9px] text-base font-bold transition-all ${
+                className={`min-h-[44px] rounded-[8px] text-base transition-all duration-150 ${
                   active
-                    ? 'bg-[#111113] text-white shadow-sm'
-                    : 'text-[#615a53] hover:text-[#141211]'
+                    ? 'bg-[#262420] text-[#FAF9F6] font-semibold'
+                    : 'text-[#5C5850] font-medium hover:text-[#1F1E1B]'
                 }`}
               >
                 {mode.label}
@@ -196,9 +196,8 @@ export const PricingStep: React.FC<PricingStepProps> = ({
           })}
         </div>
 
-        {/* Conditional sq-ft rate inputs */}
         {draft.pricingMode === 'sqft_pricing' && (hasWalls || hasRoof) && (
-          <div className="bg-white rounded-[16px] border border-[#dfd9d0] p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {hasWalls && (
               <CurrencyInput
                 id="wall-sqft-rate"
@@ -226,8 +225,8 @@ export const PricingStep: React.FC<PricingStepProps> = ({
         )}
       </div>
 
-      {/* Optional editors via bottom sheets (single flat panel with hairline dividers) */}
-      <div className="bg-white rounded-[16px] border border-[#dfd9d0] divide-y divide-[#dfd9d0] overflow-hidden">
+      {/* Optional editors directly on canvas with hairline dividers */}
+      <div className="architectural-list border-t border-b border-[#E5E0D6] divide-y divide-[#E5E0D6]">
         <SummaryRow
           label="Labor & fees"
           secondary={laborSubline}

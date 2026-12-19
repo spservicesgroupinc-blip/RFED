@@ -52,13 +52,13 @@ export const MeasurementStep: React.FC<MeasurementStepProps> = ({
   const isLegacyCustom = draft.mode === CalculationMode.CUSTOM;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-8">
       <div>
-        <h1 className="text-[26px] leading-[1.15] font-bold tracking-[-0.03em] text-[#141211]">
+        <h1 className="text-[26px] leading-[1.15] font-bold tracking-[-0.03em] text-[#1F1E1B]">
           Measurements
         </h1>
         {errors.coverage && (
-          <p role="alert" className="mt-2 text-sm font-semibold text-[#a81a20]">
+          <p role="alert" className="mt-2 text-sm font-medium text-[#B83232]">
             {errors.coverage}
           </p>
         )}
@@ -68,7 +68,7 @@ export const MeasurementStep: React.FC<MeasurementStepProps> = ({
       <div
         role="group"
         aria-label="Calculation mode"
-        className="grid grid-cols-3 gap-1.5 p-1 bg-[#ebe4d9] rounded-[12px] border border-[#dfd9d0]"
+        className="grid grid-cols-3 gap-1 p-1 bg-[#F2EFE9] rounded-[10px]"
       >
         {MODES.map((m) => {
           const active = draft.mode === m.value;
@@ -78,10 +78,10 @@ export const MeasurementStep: React.FC<MeasurementStepProps> = ({
               type="button"
               aria-pressed={active}
               onClick={() => onModeChange(m.value)}
-              className={`min-h-[48px] rounded-[9px] text-base font-bold transition-all ${
+              className={`min-h-[44px] rounded-[8px] text-base transition-all duration-150 ${
                 active
-                  ? 'bg-[#111113] text-white shadow-sm'
-                  : 'text-[#615a53] hover:text-[#141211]'
+                  ? 'bg-[#262420] text-[#FAF9F6] font-semibold'
+                  : 'text-[#5C5850] font-medium hover:text-[#1F1E1B]'
               }`}
             >
               {m.label}
@@ -91,15 +91,16 @@ export const MeasurementStep: React.FC<MeasurementStepProps> = ({
       </div>
 
       {isLegacyCustom && (
-        <div className="p-3.5 rounded-[12px] bg-white border border-[#dfd9d0] text-sm text-[#4a443e]">
-          This saved estimate uses Custom areas mode. Add or edit areas below, or switch to Building, Walls or Flat above.
+        <div className="py-3 border-y border-[#E5E0D6] text-sm text-[#5C5850]">
+          This saved estimate uses Custom areas mode. Add or edit areas below, or switch to
+          Building, Walls, or Flat above.
         </div>
       )}
 
-      {/* Primary dimensions */}
+      {/* Primary dimensions directly on canvas (no outer white box) */}
       {!isLegacyCustom && (
-        <div className="bg-white rounded-[16px] border border-[#dfd9d0] p-4 sm:p-5 space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-5">
             <MeasurementInput
               id="meas-length"
               label={isWallsOnly ? 'Total linear feet' : 'Length'}
@@ -151,14 +152,14 @@ export const MeasurementStep: React.FC<MeasurementStepProps> = ({
               />
             )}
 
-            {/* Roof pitch / slope control (hidden in Walls-only mode) */}
+            {/* Roof pitch / slope control */}
             {!isWallsOnly && (
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <label htmlFor="meas-pitch" className="text-sm font-semibold text-[#141211]">
+                  <label htmlFor="meas-pitch" className="text-sm font-medium text-[#5C5850]">
                     {isFlat ? 'Slope' : 'Roof pitch'}
                   </label>
-                  <div className="flex items-center gap-1 text-xs font-semibold">
+                  <div className="flex items-center gap-1 text-xs font-medium">
                     {(
                       [
                         { id: 'rise', label: '/12' },
@@ -180,10 +181,10 @@ export const MeasurementStep: React.FC<MeasurementStepProps> = ({
                               onInputChange('roofPitch', fmt.id === 'rise' ? '4' : '18');
                             }
                           }}
-                          className={`min-h-[36px] min-w-[44px] px-2.5 rounded-[8px] transition-colors ${
+                          className={`min-h-[44px] min-w-[44px] px-2.5 rounded-[8px] transition-colors duration-150 ${
                             active
-                              ? 'bg-[#111113] text-white'
-                              : 'bg-[#f4f0e9] text-[#615a53] hover:text-[#141211]'
+                              ? 'bg-[#262420] text-[#FAF9F6] font-semibold'
+                              : 'bg-[#F2EFE9] text-[#5C5850] hover:text-[#1F1E1B]'
                           }`}
                         >
                           {fmt.label}
@@ -194,16 +195,16 @@ export const MeasurementStep: React.FC<MeasurementStepProps> = ({
                 </div>
 
                 {draft.inputs.pitchFormat === 'flat' ? (
-                  <div className="min-h-[52px] px-3.5 rounded-[10px] border border-[#dfd9d0] bg-[#f4f0e9] flex items-center justify-between text-base font-semibold text-[#141211]">
+                  <div className="min-h-[48px] px-3.5 rounded-[9px] bg-[#F2EFE9] flex items-center justify-between text-base font-medium text-[#1F1E1B]">
                     <span>Flat roof (0/12)</span>
-                    <span className="text-sm text-[#615a53]">1.00×</span>
+                    <span className="text-sm text-[#8E887D] tabular-nums">1.00×</span>
                   </div>
                 ) : (
                   <div
-                    className={`flex items-center min-h-[52px] bg-white rounded-[10px] border ${
+                    className={`flex items-center min-h-[48px] rounded-[9px] border transition-colors duration-150 ${
                       errors.roofPitch
-                        ? 'border-[#E60012]'
-                        : 'border-[#92897f] focus-within:border-[#141211] focus-within:ring-2 focus-within:ring-[#a81a20]/20'
+                        ? 'bg-[#FAF9F6] border-[#B83232]'
+                        : 'bg-[#F2EFE9] border-transparent focus-within:bg-[#FAF9F6] focus-within:border-[#C9C2B5]'
                     }`}
                   >
                     <input
@@ -227,16 +228,16 @@ export const MeasurementStep: React.FC<MeasurementStepProps> = ({
                           onAdvanceNext();
                         }
                       }}
-                      className="w-full min-h-[52px] px-3.5 bg-transparent text-base font-semibold text-[#141211] tabular-nums outline-none border-0"
+                      className="w-full min-h-[48px] px-3.5 bg-transparent text-base font-medium text-[#1F1E1B] placeholder:text-[#8E887D] tabular-nums outline-none border-0"
                     />
-                    <span className="pr-3.5 pl-1 text-sm font-semibold text-[#615a53] shrink-0">
+                    <span className="pr-3.5 pl-1 text-sm font-medium text-[#8E887D] shrink-0">
                       {draft.inputs.pitchFormat === 'deg' ? '°' : '/12'}
                     </span>
                   </div>
                 )}
 
                 {errors.roofPitch && (
-                  <p role="alert" className="text-sm font-medium text-[#a81a20]">
+                  <p role="alert" className="text-sm font-medium text-[#B83232]">
                     {errors.roofPitch}
                   </p>
                 )}
@@ -244,50 +245,62 @@ export const MeasurementStep: React.FC<MeasurementStepProps> = ({
             )}
           </div>
 
-          {/* Surface toggles */}
-          <div className="pt-2 border-t border-[#dfd9d0] divide-y divide-[#dfd9d0]">
+          {/* Surface toggles separated by hairline dividers */}
+          <div className="border-t border-b border-[#E5E0D6] divide-y divide-[#E5E0D6]">
             {isBuilding && (
-              <div className="flex items-center justify-between gap-4 py-2.5 min-h-[52px]">
+              <div className="flex items-center justify-between gap-4 py-3.5 min-h-[56px]">
                 <div>
-                  <div className="text-base font-semibold text-[#141211]">Include gables</div>
-                  <div className="text-sm text-[#615a53]">Add triangular end-wall area from pitch</div>
+                  <div id="toggle-gables-label" className="text-base font-medium text-[#1F1E1B]">
+                    Include gables
+                  </div>
+                  <div className="text-sm text-[#8E887D]">
+                    Add triangular end-wall area from pitch
+                  </div>
                 </div>
                 <button
                   type="button"
                   role="switch"
                   aria-checked={draft.includeGables}
+                  aria-labelledby="toggle-gables-label"
                   onClick={() => onIncludeGablesChange(!draft.includeGables)}
-                  className={`min-w-[56px] min-h-[48px] flex items-center justify-end`}
+                  className="min-w-[52px] min-h-[44px] flex items-center justify-end"
                 >
                   <span
-                    className={`w-12 h-7 rounded-full p-0.5 flex items-center transition-colors ${
-                      draft.includeGables ? 'bg-[#E60012] justify-end' : 'bg-[#cfc7bc] justify-start'
+                    className={`w-11 h-6 rounded-full p-0.5 flex items-center transition-colors duration-150 ${
+                      draft.includeGables
+                        ? 'bg-[#262420] justify-end'
+                        : 'bg-[#D6D0C4] justify-start'
                     }`}
                   >
-                    <span className="w-6 h-6 rounded-full bg-white shadow-sm block" />
+                    <span className="w-5 h-5 rounded-full bg-[#FAF9F6] block" />
                   </span>
                 </button>
               </div>
             )}
 
-            <div className="flex items-center justify-between gap-4 py-2.5 min-h-[52px]">
+            <div className="flex items-center justify-between gap-4 py-3.5 min-h-[56px]">
               <div>
-                <div className="text-base font-semibold text-[#141211]">Metal surface</div>
-                <div className="text-sm text-[#615a53]">Add 15% corrugation coverage factor</div>
+                <div id="toggle-metal-label" className="text-base font-medium text-[#1F1E1B]">
+                  Metal surface
+                </div>
+                <div className="text-sm text-[#8E887D]">Add 15% corrugation coverage factor</div>
               </div>
               <button
                 type="button"
                 role="switch"
                 aria-checked={draft.isMetalSurface}
+                aria-labelledby="toggle-metal-label"
                 onClick={() => onMetalSurfaceChange(!draft.isMetalSurface)}
-                className="min-w-[56px] min-h-[48px] flex items-center justify-end"
+                className="min-w-[52px] min-h-[44px] flex items-center justify-end"
               >
                 <span
-                  className={`w-12 h-7 rounded-full p-0.5 flex items-center transition-colors ${
-                    draft.isMetalSurface ? 'bg-[#E60012] justify-end' : 'bg-[#cfc7bc] justify-start'
+                  className={`w-11 h-6 rounded-full p-0.5 flex items-center transition-colors duration-150 ${
+                    draft.isMetalSurface
+                      ? 'bg-[#262420] justify-end'
+                      : 'bg-[#D6D0C4] justify-start'
                   }`}
                 >
-                  <span className="w-6 h-6 rounded-full bg-white shadow-sm block" />
+                  <span className="w-5 h-5 rounded-full bg-[#FAF9F6] block" />
                 </span>
               </button>
             </div>
@@ -295,27 +308,31 @@ export const MeasurementStep: React.FC<MeasurementStepProps> = ({
         </div>
       )}
 
-      {/* Compact Additional Areas list */}
+      {/* Additional Areas directly on canvas with hairline dividers */}
       <section aria-labelledby="additional-areas-heading" className="space-y-2">
-        <div className="flex items-center justify-between px-1">
-          <h2 id="additional-areas-heading" className="text-sm font-bold text-[#615a53]">
-            Additional areas{draft.additionalAreas.length > 0 ? ` (${draft.additionalAreas.length})` : ''}
+        <div className="flex items-center justify-between">
+          <h2 id="additional-areas-heading" className="text-sm font-medium text-[#8E887D]">
+            Additional areas
+            {draft.additionalAreas.length > 0 ? ` (${draft.additionalAreas.length})` : ''}
           </h2>
         </div>
 
         {recentlyRemovedArea && (
           <div
             role="status"
-            className="px-4 py-2.5 rounded-[12px] bg-[#111113] text-white flex items-center justify-between gap-3 text-sm"
+            className="px-4 py-2.5 rounded-[9px] bg-[#F2EFE9] border border-[#E5E0D6] text-[#1F1E1B] flex items-center justify-between gap-3 text-sm"
           >
             <span>
               Removed {recentlyRemovedArea.area.type === AreaType.WALL ? 'wall' : 'roof'} area (
-              {Math.round(recentlyRemovedArea.area.length * recentlyRemovedArea.area.width).toLocaleString()} ft²)
+              {Math.round(
+                recentlyRemovedArea.area.length * recentlyRemovedArea.area.width
+              ).toLocaleString()}{' '}
+              ft²)
             </span>
             <button
               type="button"
               onClick={onUndoRemoveArea}
-              className="min-h-[44px] px-3 rounded-[8px] font-bold text-[#D4AF37] hover:bg-white/10 inline-flex items-center gap-1.5 shrink-0"
+              className="min-h-[44px] px-3 rounded-[8px] font-semibold text-[#1F1E1B] hover:bg-[#E5E0D6]/60 inline-flex items-center gap-1.5 shrink-0"
             >
               <RotateCcw className="w-4 h-4" />
               Undo
@@ -323,7 +340,7 @@ export const MeasurementStep: React.FC<MeasurementStepProps> = ({
           </div>
         )}
 
-        <div className="bg-white rounded-[16px] border border-[#dfd9d0] divide-y divide-[#dfd9d0] overflow-hidden">
+        <div className="architectural-list border-t border-b border-[#E5E0D6] divide-y divide-[#E5E0D6]">
           {draft.additionalAreas.map((area, idx) => {
             const sqFt = Math.round(area.length * area.width * 100) / 100;
             return (
@@ -331,18 +348,18 @@ export const MeasurementStep: React.FC<MeasurementStepProps> = ({
                 key={area.id || idx}
                 type="button"
                 onClick={() => onEditArea(idx)}
-                className="w-full min-h-[56px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#f4f0e9]/70 transition-colors"
+                className="w-full min-h-[56px] py-3.5 px-1 flex items-center justify-between gap-3 text-left hover:bg-[#F2EFE9] transition-colors duration-150"
               >
                 <div className="min-w-0">
-                  <div className="text-base font-semibold text-[#141211] truncate">
+                  <div className="text-base font-medium text-[#1F1E1B] truncate">
                     {area.type === AreaType.WALL ? 'Wall' : 'Roof'}
                     {area.description ? ` · ${area.description}` : ''}
                   </div>
-                  <div className="text-sm text-[#615a53] tabular-nums">
+                  <div className="text-sm text-[#8E887D] tabular-nums">
                     {area.length} × {area.width} ft
                   </div>
                 </div>
-                <span className="text-base font-bold text-[#141211] tabular-nums shrink-0">
+                <span className="text-base font-semibold text-[#1F1E1B] tabular-nums shrink-0">
                   {sqFt.toLocaleString()} ft²
                 </span>
               </button>
@@ -352,10 +369,10 @@ export const MeasurementStep: React.FC<MeasurementStepProps> = ({
           <button
             type="button"
             onClick={onAddArea}
-            className="w-full min-h-[52px] px-4 py-3 flex items-center gap-2 text-base font-bold text-[#a81a20] hover:bg-[#f4f0e9]/70 transition-colors"
+            className="w-full min-h-[52px] py-3 px-1 flex items-center gap-2 text-base font-medium text-[#5C5850] hover:text-[#1F1E1B] hover:bg-[#F2EFE9] transition-colors duration-150"
           >
-            <Plus className="w-5 h-5" />
-            <span>Additional area</span>
+            <Plus className="w-4 h-4" />
+            <span>Add additional area</span>
           </button>
         </div>
       </section>
