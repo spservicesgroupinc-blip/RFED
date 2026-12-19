@@ -635,3 +635,18 @@ body:has(dialog[open]) { overflow: hidden; }
 @media (max-height: 30rem) {
   .task-actions, .estimate-action-bar { position: static; }
 }
+
+/* Dashboard high-signal surface polish */
+#root .dashboard-root [role="list"] button,
+#root .dashboard-root ul > li > button,
+#root .dashboard-root ul > li > div > button:first-child,
+#root .dashboard-root section[aria-labelledby="alerts-heading"] button {
+  border-radius: 0;
+}
+.dashboard-root [role="group"][aria-label="Filter jobs by stage"] {
+  scrollbar-width: none;
+}
+.dashboard-root [role="group"][aria-label="Filter jobs by stage"]::-webkit-scrollbar {
+  display: none;
+}
+

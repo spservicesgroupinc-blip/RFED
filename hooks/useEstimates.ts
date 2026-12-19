@@ -137,24 +137,31 @@ export const useEstimates = (pushSnapshot?: (state: CalculatorState, change: Ord
     return newEstimate;
   };
 
-  const handleDeleteEstimate = async (id: string, e?: React.MouseEvent) => {
+  const handleDeleteEstimate = async (
+    id: string,
+    e?: React.MouseEvent,
+    options?: { skipConfirm?: boolean }
+  ): Promise<boolean> => {
     if (e) e.stopPropagation();
     const record = appData.savedEstimates.find(job => job.id === id);
-    if (!record || !pushSnapshot) return;
+    if (!record || !pushSnapshot) return false;
     if (record.executionStatus === 'In Progress') {
       dispatch({ type: 'SET_NOTIFICATION', payload: { type: 'error', message: 'Finish the job with actual usage before deleting it.' } });
-      return;
+      return false;
     }
     const cancel = (record.status === 'Work Order' || record.materialCommitment || record.workOrderSheetUrl?.startsWith('convex-wo:'))
       && record.executionStatus !== 'Completed';
-    if (!confirm(cancel ? 'Cancel this work order and return its committed materials to inventory?' : 'Delete this job? Recorded usage will remain in inventory history.')) return;
+    if (!options?.skipConfirm) {
+      if (!confirm(cancel ? 'Cancel this work order and return its committed materials to inventory?' : 'Delete this job? Recorded usage will remain in inventory history.')) return false;
+    }
     const snapshot = { ...appData, savedEstimates: appData.savedEstimates.filter(job => job.id !== id) };
-    if (!await pushSnapshot(snapshot, { kind: 'delete', id })) return;
+    if (!await pushSnapshot(snapshot, { kind: 'delete', id })) return false;
     if (ui.editingEstimateId === id) {
       dispatch({ type: 'SET_EDITING_ESTIMATE', payload: null });
       dispatch({ type: 'SET_VIEW', payload: 'dashboard' });
     }
     dispatch({ type: 'SET_NOTIFICATION', payload: { type: 'success', message: cancel ? 'Work order canceled and inventory restored.' : 'Job deleted.' } });
+    return true;
   };
 
   const handleMarkPaid = async (id: string) => {

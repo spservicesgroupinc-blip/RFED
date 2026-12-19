@@ -36,7 +36,7 @@ interface LayoutProps {
 }
 
 const destinations = [
-  { key: 'dashboard', label: 'Jobs', icon: LayoutDashboard, views: ['dashboard', 'estimate_detail'] },
+  { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, views: ['dashboard', 'estimate_detail'] },
   { key: 'customers', label: 'Customers', icon: Users, views: ['customers', 'customer_detail'] },
   { key: 'warehouse', label: 'Stock', icon: Warehouse, views: ['warehouse', 'material_report', 'equipment_tracker', 'material_order'] },
 ];
@@ -153,7 +153,7 @@ export const Layout: React.FC<LayoutProps> = ({
               type="button"
               className="workspace-brand-btn"
               onClick={() => handleNavigate('dashboard')}
-              aria-label="Go to jobs"
+              aria-label="Go to dashboard"
             >
               <BrandLogo />
             </button>
@@ -185,7 +185,7 @@ export const Layout: React.FC<LayoutProps> = ({
             type="button"
             className="workspace-brand-btn"
             onClick={() => handleNavigate('dashboard')}
-            aria-label="Go to jobs"
+            aria-label="Go to dashboard"
           >
             <BrandLogo />
           </button>

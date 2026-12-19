@@ -613,8 +613,10 @@ const SprayFoamCalculator: React.FC = () => {
                 onMarkPaid={handleMarkPaid}
                 initialFilter={initialDashboardFilter}
                 onGoToWarehouse={() => dispatch({ type: 'SET_VIEW', payload: 'warehouse' })}
+                onGoToMaterialOrder={() => dispatch({ type: 'SET_VIEW', payload: 'material_order' })}
                 onViewInvoice={async (rec) => await generateDocumentPDF(appData, rec.results, 'INVOICE', rec)}
                 onSync={forceRefresh}
+                syncStatus={ui.syncStatus}
             />
         )}
 
