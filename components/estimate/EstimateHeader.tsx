@@ -36,7 +36,7 @@ export const EstimateHeader: React.FC<EstimateHeaderProps> = ({
             aria-label="Return to dashboard"
             className="min-h-[44px] -ml-1 px-1 flex items-center shrink-0 hover:opacity-85 active:scale-[0.98] transition-all duration-150"
           >
-            <span className="block w-[104px] sm:w-[116px]">
+            <span className="block w-[124px] sm:w-[136px]">
               <BrandLogo />
             </span>
           </button>

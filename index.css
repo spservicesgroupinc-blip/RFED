@@ -122,7 +122,40 @@ h1, h2, h3 { line-height: 1.18; letter-spacing: -.025em; font-weight: 700; color
   gap: clamp(.75rem, 3vw, 2.5rem);
 }
 .shop-header .site-width { min-height: 4.5rem; }
-.brand-logo { width: 9.5rem; height: auto; display: block; }
+.brand-logo {
+  display: inline-flex;
+  align-items: center;
+  width: 9.5rem;
+  max-width: 100%;
+  background: #121212;
+  padding: .35rem .5rem;
+  border-radius: .375rem;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.brand-logo-frame {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 266 / 54;
+  overflow: hidden;
+}
+.brand-logo-img {
+  position: absolute;
+  left: 0;
+  top: calc(-100% * 17.5 / 54);
+  width: calc(100% * 277 / 266);
+  max-width: none;
+  height: auto;
+  display: block;
+}
+.crew-header .brand-logo,
+header.bg-\[\#111113\] .brand-logo {
+  padding: .2rem .35rem;
+  background: #121212;
+  border-radius: .25rem;
+  width: 10.75rem;
+}
 .shop-links { font-size: .925rem; color: var(--body); }
 .shop-links a:hover { color: var(--ink); }
 .sync-label { color: var(--muted); }
@@ -251,7 +284,7 @@ h1, h2, h3 { line-height: 1.18; letter-spacing: -.025em; font-weight: 700; color
   padding: 1rem 1rem .85rem 1.25rem;
   border-bottom: 1px solid var(--line);
 }
-.sidebar-header .brand-logo { width: 8.5rem; }
+.sidebar-header .brand-logo { width: 8.75rem; }
 .sidebar-close-btn { display: none; }
 .sidebar-company {
   padding: .85rem 1.25rem .75rem;
@@ -453,7 +486,7 @@ h1, h2, h3 { line-height: 1.18; letter-spacing: -.025em; font-weight: 700; color
 @media (max-width: 62rem) {
   .workspace-content { margin-left: 0; }
   .workspace-mobile-bar { display: block; }
-  .workspace-mobile-bar .brand-logo { width: 8rem; }
+  .workspace-mobile-bar .brand-logo { width: 8.25rem; }
   .workspace-backdrop {
     display: block;
     position: fixed;
@@ -497,7 +530,7 @@ h1, h2, h3 { line-height: 1.18; letter-spacing: -.025em; font-weight: 700; color
   .task-strip svg { position: absolute; left: 0; }
   .task-strip h2 { margin-top: 0; }
   .shop-header .site-width { min-height: 4.25rem; }
-  .brand-logo { width: 8.25rem; }
+  .brand-logo { width: 8.5rem; }
   .shop-links a:last-child { min-width: 3rem; }
   .shop-links a:last-child span { display: none; }
 

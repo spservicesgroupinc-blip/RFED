@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { BrandLogo } from './Brand';
 import { PWAInstallButton } from './PWAInstallPrompt';
 
 export type EntryMode = 'admin' | 'crew' | 'signup';
@@ -70,14 +71,7 @@ export function LandingPage({ onEnterApp }: { onEnterApp: (mode: EntryMode) => v
             className="inline-flex items-center shrink-0 focus-visible:outline-[#D4AF37]"
             aria-label="RFE Foam Pro App home"
           >
-            <img
-              src="/assets/rfe-logo.png"
-              width={316}
-              height={101}
-              alt="RFE Foam Equipment"
-              className="h-9 sm:h-10 w-auto block"
-              referrerPolicy="no-referrer"
-            />
+            <BrandLogo />
           </a>
 
           <nav
