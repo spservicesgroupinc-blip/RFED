@@ -20,9 +20,9 @@ export const EstimateProgress: React.FC<EstimateProgressProps> = ({
   return (
     <nav
       aria-label="Estimate progress"
-      className="bg-[#FAF9F6] border-b border-[#E5E0D6]"
+      className="bg-[#18181b] text-white border-b border-white/10"
     >
-      <div className="w-full px-4 sm:px-6 flex items-center gap-6 overflow-x-auto no-scrollbar">
+      <div className="max-w-6xl mx-auto px-4 sm:px-5 grid grid-cols-4 gap-2">
         {ESTIMATE_STEPS.map((step, index) => {
           const isCurrent = step === currentStep;
           const isCompleted = completedSteps.includes(step) || index < currentIndex;
@@ -35,21 +35,28 @@ export const EstimateProgress: React.FC<EstimateProgressProps> = ({
               disabled={!clickable}
               aria-current={isCurrent ? 'step' : undefined}
               onClick={() => clickable && onSelectStep(step)}
-              className={`relative min-h-[44px] py-2.5 text-sm whitespace-nowrap shrink-0 transition-colors duration-150 disabled:opacity-45 ${
-                isCurrent
-                  ? 'font-semibold text-[#1F1E1B]'
-                  : isCompleted
-                  ? 'font-medium text-[#5C5850] hover:text-[#1F1E1B]'
-                  : 'font-normal text-[#8E887D]'
-              }`}
+              className="min-h-[48px] pt-2 pb-2 flex flex-col justify-center gap-1.5 text-left disabled:opacity-45 hover:opacity-100 transition-opacity focus-visible:outline-[#D4AF37]"
             >
-              <span>{ESTIMATE_STEP_LABELS[step]}</span>
-              {isCurrent && (
-                <span
-                  aria-hidden="true"
-                  className="absolute inset-x-0 bottom-[-1px] h-[2px] bg-[#262420]"
-                />
-              )}
+              <span
+                className={`block w-full h-[3px] rounded-full transition-colors ${
+                  isCurrent
+                    ? 'bg-[#E60012]'
+                    : isCompleted
+                    ? 'bg-[#D4AF37]'
+                    : 'bg-white/20'
+                }`}
+              />
+              <span
+                className={`text-xs sm:text-sm truncate ${
+                  isCurrent
+                    ? 'font-bold text-white'
+                    : isCompleted
+                    ? 'font-semibold text-[#e6dfd5]'
+                    : 'font-medium text-[#9e978e]'
+                }`}
+              >
+                {ESTIMATE_STEP_LABELS[step]}
+              </span>
             </button>
           );
         })}

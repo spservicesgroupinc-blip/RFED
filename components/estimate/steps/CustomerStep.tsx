@@ -30,6 +30,7 @@ export const CustomerStep: React.FC<CustomerStepProps> = ({
     [customers]
   );
 
+  // Prioritize up to 5 most recently used customers based on saved jobs
   const recentCustomers = useMemo(() => {
     const activeById = new Map<string, CustomerProfile>();
     activeCustomers.forEach((c) => activeById.set(c.id, c));
@@ -78,30 +79,30 @@ export const CustomerStep: React.FC<CustomerStepProps> = ({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div>
-        <h1 className="text-[26px] leading-[1.15] font-bold tracking-[-0.03em] text-[#1F1E1B]">
+        <h1 className="text-[26px] leading-[1.15] font-bold tracking-[-0.03em] text-[#141211]">
           Who is this estimate for?
         </h1>
         {error && (
-          <p role="alert" className="mt-2 text-sm font-medium text-[#B83232]">
+          <p role="alert" className="mt-2 text-sm font-semibold text-[#a81a20]">
             {error}
           </p>
         )}
       </div>
 
-      {/* Currently selected customer strip */}
+      {/* Currently selected customer banner (when returning or editing an existing job) */}
       {selectedCustomer.name.trim() && (
-        <div className="bg-[#F2EFE9] border-y border-[#E5E0D6] px-4 py-3.5 flex items-center justify-between gap-3">
+        <div className="bg-white rounded-[16px] border border-[#141211]/20 px-4 py-3.5 flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <div className="text-xs font-medium text-[#8E887D]">
+            <div className="text-xs font-semibold text-[#615a53]">
               Selected customer{isNewCustomer ? ' · New' : ''}
             </div>
-            <div className="text-base font-semibold text-[#1F1E1B] truncate mt-0.5">
+            <div className="text-base font-bold text-[#141211] truncate mt-0.5">
               {selectedCustomer.name}
             </div>
             {formatSubline(selectedCustomer) && (
-              <div className="text-sm text-[#5C5850] truncate">
+              <div className="text-sm text-[#615a53] truncate">
                 {formatSubline(selectedCustomer)}
               </div>
             )}
@@ -109,44 +110,43 @@ export const CustomerStep: React.FC<CustomerStepProps> = ({
           <button
             type="button"
             onClick={onEditSelectedCustomer}
-            className="min-h-[44px] px-3 rounded-[9px] text-sm font-medium text-[#1F1E1B] hover:bg-[#E5E0D6]/60 shrink-0 transition-colors duration-150"
+            className="min-h-[44px] px-3 rounded-[10px] text-sm font-bold text-[#a81a20] hover:bg-[#f4f0e9] shrink-0"
           >
             Edit
           </button>
         </div>
       )}
 
-      {/* Search & New Customer controls directly on canvas */}
-      <div className="flex flex-col sm:flex-row gap-2.5">
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 text-[#8E887D] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search name, phone, address"
-            aria-label="Search customers"
-            className="w-full min-h-[48px] pl-10 pr-4 rounded-[9px] bg-[#F2EFE9] border border-transparent focus:border-[#C9C2B5] focus:bg-[#FAF9F6] text-base text-[#1F1E1B] placeholder:text-[#8E887D] outline-none transition-colors duration-150"
-          />
-        </div>
-
-        <button
-          type="button"
-          onClick={onOpenNewCustomer}
-          className="min-h-[48px] px-4 rounded-[9px] bg-[#262420] hover:bg-[#3A3731] active:scale-[0.98] text-[#FAF9F6] font-semibold text-sm inline-flex items-center justify-center gap-2 whitespace-nowrap transition-all duration-150 shrink-0"
-        >
-          <Plus className="w-4 h-4" />
-          <span>New customer</span>
-        </button>
+      {/* Search input */}
+      <div className="relative">
+        <Search className="w-5 h-5 text-[#615a53] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <input
+          type="search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search name, phone, address"
+          aria-label="Search customers"
+          className="w-full min-h-[52px] pl-11 pr-4 rounded-[10px] border border-[#92897f] bg-white text-base text-[#141211] placeholder:text-[#736b62] outline-none focus:border-[#141211] focus:ring-2 focus:ring-[#a81a20]/20"
+        />
       </div>
 
-      {/* Recent customers hairline list */}
+      {/* Add new customer trigger */}
+      <button
+        type="button"
+        onClick={onOpenNewCustomer}
+        className="w-full min-h-[52px] px-4 rounded-[12px] bg-white border border-[#92897f] text-[#141211] font-bold text-base flex items-center gap-2.5 hover:bg-[#ebe4d9]/60 active:scale-[0.99] transition-all"
+      >
+        <Plus className="w-5 h-5 text-[#E60012]" />
+        <span>Add new customer</span>
+      </button>
+
+      {/* Recent customers (when not searching) */}
       {!query && recentCustomers.length > 0 && (
         <section aria-labelledby="recent-customers-heading" className="space-y-2">
-          <h2 id="recent-customers-heading" className="text-xs font-medium text-[#8E887D]">
+          <h2 id="recent-customers-heading" className="text-sm font-bold text-[#615a53] px-1">
             Recent customers
           </h2>
-          <div className="architectural-list border-t border-b border-[#E5E0D6] divide-y divide-[#E5E0D6]">
+          <div className="bg-white rounded-[16px] border border-[#dfd9d0] divide-y divide-[#dfd9d0] overflow-hidden">
             {recentCustomers.map((c) => {
               const isSelected = c.id === selectedCustomer.id;
               return (
@@ -154,19 +154,19 @@ export const CustomerStep: React.FC<CustomerStepProps> = ({
                   key={c.id}
                   type="button"
                   onClick={() => onSelectCustomer(c)}
-                  className={`w-full min-h-[60px] py-3.5 px-1 flex items-center justify-between gap-3 text-left transition-colors duration-150 ${
-                    isSelected ? 'bg-[#F2EFE9]' : 'hover:bg-[#F2EFE9]'
+                  className={`w-full min-h-[60px] px-4 py-3 flex items-center justify-between gap-3 text-left transition-colors ${
+                    isSelected ? 'bg-[#fdf3f3]' : 'hover:bg-[#f4f0e9]/70 active:bg-[#ebe4d9]'
                   }`}
                 >
                   <div className="min-w-0">
-                    <div className="text-base font-semibold text-[#1F1E1B] truncate">{c.name}</div>
+                    <div className="text-base font-bold text-[#141211] truncate">{c.name}</div>
                     {formatSubline(c) && (
-                      <div className="text-sm text-[#5C5850] truncate mt-0.5">
+                      <div className="text-sm text-[#615a53] truncate mt-0.5">
                         {formatSubline(c)}
                       </div>
                     )}
                   </div>
-                  {isSelected && <Check className="w-4 h-4 text-[#1F1E1B] shrink-0" />}
+                  {isSelected && <Check className="w-5 h-5 text-[#E60012] shrink-0" />}
                 </button>
               );
             })}
@@ -177,14 +177,14 @@ export const CustomerStep: React.FC<CustomerStepProps> = ({
       {/* Search results or remaining customers */}
       {otherCustomers.length > 0 ? (
         <section aria-labelledby="all-customers-heading" className="space-y-2">
-          <h2 id="all-customers-heading" className="text-xs font-medium text-[#8E887D]">
+          <h2 id="all-customers-heading" className="text-sm font-bold text-[#615a53] px-1">
             {query
               ? `Matching customers (${otherCustomers.length})`
               : recentCustomers.length > 0
               ? 'All customers'
               : 'Customers'}
           </h2>
-          <div className="architectural-list border-t border-b border-[#E5E0D6] divide-y divide-[#E5E0D6]">
+          <div className="bg-white rounded-[16px] border border-[#dfd9d0] divide-y divide-[#dfd9d0] overflow-hidden">
             {otherCustomers.map((c) => {
               const isSelected = c.id === selectedCustomer.id;
               return (
@@ -192,52 +192,52 @@ export const CustomerStep: React.FC<CustomerStepProps> = ({
                   key={c.id}
                   type="button"
                   onClick={() => onSelectCustomer(c)}
-                  className={`w-full min-h-[60px] py-3.5 px-1 flex items-center justify-between gap-3 text-left transition-colors duration-150 ${
-                    isSelected ? 'bg-[#F2EFE9]' : 'hover:bg-[#F2EFE9]'
+                  className={`w-full min-h-[60px] px-4 py-3 flex items-center justify-between gap-3 text-left transition-colors ${
+                    isSelected ? 'bg-[#fdf3f3]' : 'hover:bg-[#f4f0e9]/70 active:bg-[#ebe4d9]'
                   }`}
                 >
                   <div className="min-w-0">
-                    <div className="text-base font-semibold text-[#1F1E1B] truncate">{c.name}</div>
+                    <div className="text-base font-bold text-[#141211] truncate">{c.name}</div>
                     {formatSubline(c) && (
-                      <div className="text-sm text-[#5C5850] truncate mt-0.5">
+                      <div className="text-sm text-[#615a53] truncate mt-0.5">
                         {formatSubline(c)}
                       </div>
                     )}
                   </div>
-                  {isSelected && <Check className="w-4 h-4 text-[#1F1E1B] shrink-0" />}
+                  {isSelected && <Check className="w-5 h-5 text-[#E60012] shrink-0" />}
                 </button>
               );
             })}
           </div>
         </section>
       ) : query ? (
-        <div className="border-t border-[#E5E0D6] py-10 text-center space-y-3">
-          <p className="text-base font-semibold text-[#1F1E1B]">No matching customers</p>
-          <p className="text-sm text-[#8E887D]">
+        <div className="bg-white rounded-[16px] border border-[#dfd9d0] p-6 text-center space-y-3">
+          <p className="text-base font-semibold text-[#141211]">No matching customers</p>
+          <p className="text-sm text-[#615a53]">
             Try a different search or add a new customer for this estimate.
           </p>
-          <div className="flex items-center justify-center gap-2.5 pt-1">
+          <div className="flex items-center justify-center gap-3 pt-1">
             <button
               type="button"
               onClick={() => setSearch('')}
-              className="min-h-[44px] px-4 rounded-[9px] bg-[#F2EFE9] hover:bg-[#E9E4DB] text-sm font-medium text-[#1F1E1B]"
+              className="min-h-[48px] px-4 rounded-[10px] border border-[#92897f] text-sm font-semibold text-[#141211]"
             >
               Clear search
             </button>
             <button
               type="button"
               onClick={onOpenNewCustomer}
-              className="min-h-[44px] px-4 rounded-[9px] bg-[#262420] hover:bg-[#3A3731] text-[#FAF9F6] text-sm font-semibold"
+              className="min-h-[48px] px-4 rounded-[10px] bg-[#E60012] text-white text-sm font-bold"
             >
-              New customer
+              Add customer
             </button>
           </div>
         </div>
       ) : activeCustomers.length === 0 ? (
-        <div className="border-t border-[#E5E0D6] py-10 text-center space-y-2">
-          <p className="text-base font-semibold text-[#1F1E1B]">No saved customers yet</p>
-          <p className="text-sm text-[#8E887D]">
-            Tap New customer above to start your first estimate.
+        <div className="bg-white rounded-[16px] border border-[#dfd9d0] p-6 text-center space-y-2">
+          <p className="text-base font-semibold text-[#141211]">No saved customers yet</p>
+          <p className="text-sm text-[#615a53]">
+            Tap Add new customer above to start your first estimate.
           </p>
         </div>
       ) : null}

@@ -5,16 +5,24 @@ import {
   CheckCircle2,
   Clock,
   FileDown,
+  HardHat,
   Loader2,
+  Package,
   Plus,
+  Receipt,
   RefreshCw,
   Search,
+  ShoppingCart,
   Trash2,
+  TrendingUp,
+  Warehouse,
   X,
 } from 'lucide-react';
 import { CalculatorState, EstimateRecord } from '../types';
 import { BottomSheet } from './estimate/shared/BottomSheet';
 import {
+  AlertActionType,
+  computeActionAlerts,
   computeFinancialOverview,
   computeInventoryOverview,
   computePipelineOverview,
@@ -77,6 +85,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
     () => computePipelineOverview(state.savedEstimates || []),
     [state.savedEstimates]
   );
+  const alerts = useMemo(
+    () => computeActionAlerts(inventory, pipeline),
+    [inventory, pipeline]
+  );
   const filteredJobs = useMemo(
     () => filterAndSearchJobs(state.savedEstimates || [], pipelineFilter, searchQuery),
     [state.savedEstimates, pipelineFilter, searchQuery]
@@ -90,12 +102,43 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
   const isSyncing = syncStatus === 'syncing';
   const showInitialSkeleton = isSyncing && pipeline.nonArchivedCount === 0;
-  const hasStockAttention =
-    inventory.hasChemicalShortage || inventory.hasDraftDeficit || inventory.lowSupplyCount > 0;
 
   const handleOpenRestock = () => {
-    if (onGoToMaterialOrder) onGoToMaterialOrder();
-    else onGoToWarehouse();
+    if (onGoToMaterialOrder) {
+      onGoToMaterialOrder();
+    } else {
+      onGoToWarehouse();
+    }
+  };
+
+  const scrollToPipeline = () => {
+    requestAnimationFrame(() => {
+      pipelineSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  };
+
+  const handleAlertAction = (action: AlertActionType) => {
+    if (action === 'restock') {
+      handleOpenRestock();
+      return;
+    }
+    if (action === 'warehouse') {
+      onGoToWarehouse();
+      return;
+    }
+    if (action === 'filter_review') {
+      setActiveTab('overview');
+      setPipelineFilter('review');
+      setSearchQuery('');
+      scrollToPipeline();
+      return;
+    }
+    if (action === 'filter_invoices') {
+      setActiveTab('overview');
+      setPipelineFilter('invoices');
+      setSearchQuery('');
+      scrollToPipeline();
+    }
   };
 
   const handleInvoicePdfClick = async (job: EstimateRecord, e: React.MouseEvent) => {
@@ -128,742 +171,877 @@ export const Dashboard: React.FC<DashboardProps> = ({
       pendingDeleteJob.executionStatus !== 'Completed'
   );
   const isDeleteBlockedByProgress = pendingDeleteJob?.executionStatus === 'In Progress';
+
   const hasActiveFilterOrSearch = pipelineFilter !== 'all' || searchQuery.trim().length > 0;
 
-  const lowSupplyNames = inventory.watchlistSupplies
-    .filter((item) => item.status !== 'ok')
-    .slice(0, 2)
-    .map((item) => item.name)
-    .join(', ');
+  const toneTextClass: Record<'neutral' | 'amber' | 'emerald' | 'crimson' | 'blue', string> = {
+    neutral: 'text-[#615a53]',
+    amber: 'text-[#9a5b00]',
+    emerald: 'text-[#157347]',
+    crimson: 'text-[#a81a20]',
+    blue: 'text-[#1d4ed8]',
+  };
 
   return (
-    <div className="dashboard-root space-y-8">
-      {/* Page Title & Actions */}
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-[28px] sm:text-[32px] font-bold tracking-[-0.03em] leading-[1.15] text-[#1F1E1B]">
-            Operations
-          </h1>
-          <p className="text-sm text-[#8E887D] mt-1 tabular-nums">
-            {formatCurrency(pipeline.activeTotalValue)} active across {pipeline.activeCount}{' '}
-            {pipeline.activeCount === 1 ? 'job' : 'jobs'}
-          </p>
+    <div className="dashboard-root space-y-6">
+      {/* Top Workspace Header */}
+      <header className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between lg:justify-start lg:gap-6">
+          <div className="flex items-center justify-between gap-3">
+            <h1 className="flex items-center gap-3 text-[28px] sm:text-[34px] font-bold tracking-[-0.03em] leading-[1.1] text-[#141211]">
+              <span
+                aria-hidden="true"
+                className="inline-block w-[5px] h-[1.05em] -skew-x-12 bg-[#E60012] shrink-0"
+              />
+              <span>Dashboard</span>
+            </h1>
+
+            {/* Mobile compact refresh button aligned opposite title */}
+            <button
+              type="button"
+              onClick={onSync}
+              disabled={isSyncing}
+              aria-label="Refresh dashboard data"
+              className="sm:hidden min-h-[48px] min-w-[48px] px-3 rounded-[10px] border border-[#dfd9d0] bg-white text-[#141211] hover:bg-[#ebe4d9] active:scale-[0.98] inline-flex items-center justify-center gap-1.5 text-sm font-semibold transition-all"
+            >
+              <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} />
+              <span>Sync</span>
+            </button>
+          </div>
+
+          {/* Primary / Secondary View Switch: Operations | Profit & loss */}
+          <div
+            role="tablist"
+            aria-label="Dashboard sections"
+            className="grid grid-cols-2 sm:inline-grid p-1 rounded-[12px] bg-[#ebe4d9] border border-[#dfd9d0] shrink-0"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'overview'}
+              onClick={() => setActiveTab('overview')}
+              className={`min-h-[44px] px-4 rounded-[9px] text-sm font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap transition-all ${
+                activeTab === 'overview'
+                  ? 'bg-[#111113] text-white'
+                  : 'text-[#615a53] hover:text-[#141211]'
+              }`}
+            >
+              <HardHat className="w-4 h-4 shrink-0" />
+              <span>Operations</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'financials'}
+              onClick={() => setActiveTab('financials')}
+              className={`min-h-[44px] px-4 rounded-[9px] text-sm font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap transition-all ${
+                activeTab === 'financials'
+                  ? 'bg-[#111113] text-white'
+                  : 'text-[#615a53] hover:text-[#141211]'
+              }`}
+            >
+              <TrendingUp className="w-4 h-4 shrink-0" />
+              <span>Profit &amp; loss</span>
+            </button>
+          </div>
         </div>
 
+        {/* Right Actions: Refresh (desktop/tablet) + Primary CTA */}
         <div className="flex items-center gap-2.5">
           <button
             type="button"
             onClick={onSync}
             disabled={isSyncing}
-            className="min-h-[46px] px-4 rounded-[9px] bg-[#F2EFE9] hover:bg-[#E9E4DB] active:scale-[0.98] text-[#1F1E1B] text-sm font-medium inline-flex items-center justify-center gap-2 whitespace-nowrap transition-all duration-150"
+            className="hidden sm:inline-flex min-h-[48px] px-4 rounded-[10px] border border-[#cfc7bc] bg-white text-[#141211] hover:bg-[#ebe4d9] active:scale-[0.98] items-center justify-center gap-2 text-sm font-semibold whitespace-nowrap transition-all"
           >
-            <RefreshCw className={`w-4 h-4 text-[#5C5850] ${isSyncing ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} />
             <span>{isSyncing ? 'Syncing…' : 'Refresh'}</span>
           </button>
 
           <button
             type="button"
             onClick={onNewEstimate}
-            className="flex-1 sm:flex-initial min-h-[46px] px-5 rounded-[9px] bg-[#262420] hover:bg-[#3A3731] active:scale-[0.98] text-[#FAF9F6] text-sm font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap transition-all duration-150"
+            className="w-full sm:w-auto min-h-[52px] px-5 rounded-[10px] bg-[#E60012] hover:bg-[#b4161e] active:scale-[0.98] text-white font-bold text-base inline-flex items-center justify-center gap-2 whitespace-nowrap transition-all"
           >
-            <Plus className="w-4 h-4 shrink-0" />
+            <Plus className="w-5 h-5 shrink-0" />
             <span>New estimate</span>
           </button>
         </div>
       </header>
 
-      {/* Low-Profile Full-Width Stock & Shortage Strip (No black banner) */}
-      <section aria-label="Stock readiness">
-        <div
-          className={`border-y px-4 sm:px-5 py-4 transition-colors ${
-            hasStockAttention
-              ? 'bg-[#FBF4E4] border-[#EFE0B9] text-[#855800]'
-              : 'bg-[#F2EFE9] border-[#E5E0D6] text-[#5C5850]'
-          }`}
-        >
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6 sm:gap-y-2 min-w-0">
-              <div className="flex items-center gap-2 font-semibold text-sm shrink-0">
-                {hasStockAttention && (
-                  <AlertTriangle className="w-4 h-4 text-[#855800] shrink-0" />
-                )}
-                <span className={hasStockAttention ? 'text-[#855800]' : 'text-[#1F1E1B]'}>
-                  {inventory.hasChemicalShortage
-                    ? 'Stock shortage'
-                    : inventory.hasDraftDeficit
-                    ? 'Draft demand exceeds stock'
-                    : inventory.lowSupplyCount > 0
-                    ? `${inventory.lowSupplyCount} low ${
-                        inventory.lowSupplyCount === 1 ? 'supply' : 'supplies'
-                      }`
-                    : 'Warehouse stock'}
-                </span>
+      {/* =================================================================== */}
+      {/* TAB 1: OPERATIONS (Alerts -> Chemical & Supply Health -> Pipeline)  */}
+      {/* =================================================================== */}
+      {activeTab === 'overview' && (
+        <div className="space-y-6">
+          {/* 1. CONDITIONAL ACTION ALERTS STRIP */}
+          {alerts.length > 0 && (
+            <section aria-labelledby="alerts-heading">
+              <div className="bg-white rounded-[16px] border border-[#dfd9d0] overflow-hidden">
+                <div className="px-4 sm:px-5 py-3 border-b border-[#dfd9d0] bg-[#faf8f5] flex items-center justify-between gap-3">
+                  <h2
+                    id="alerts-heading"
+                    className="text-sm font-bold text-[#141211] tracking-[-0.01em]"
+                  >
+                    Needs attention
+                  </h2>
+                  <span className="text-sm font-semibold text-[#615a53] tabular-nums">
+                    {alerts.length} {alerts.length === 1 ? 'item' : 'items'}
+                  </span>
+                </div>
+
+                <div className="divide-y divide-[#dfd9d0]">
+                  {alerts.map((alert) => {
+                    const iconColor =
+                      alert.severity === 'critical'
+                        ? 'text-[#a81a20]'
+                        : alert.severity === 'warning'
+                        ? 'text-[#a17200]'
+                        : 'text-[#141211]';
+
+                    const Icon =
+                      alert.action === 'restock'
+                        ? AlertTriangle
+                        : alert.action === 'warehouse'
+                        ? Package
+                        : alert.action === 'filter_review'
+                        ? CheckCircle2
+                        : Receipt;
+
+                    return (
+                      <button
+                        key={alert.id}
+                        type="button"
+                        onClick={() => handleAlertAction(alert.action)}
+                        className="w-full min-h-[56px] px-4 sm:px-5 py-3 flex items-center justify-between gap-4 text-left hover:bg-[#f4f0e9]/70 active:bg-[#ebe4d9] transition-colors"
+                      >
+                        <div className="flex items-start gap-3 min-w-0">
+                          <Icon className={`w-5 h-5 mt-0.5 shrink-0 ${iconColor}`} />
+                          <div className="min-w-0">
+                            <div className="text-[15px] sm:text-base font-bold text-[#141211] leading-snug">
+                              {alert.title}
+                            </div>
+                            <div className="text-sm text-[#615a53] truncate mt-0.5">
+                              {alert.detail}
+                            </div>
+                          </div>
+                        </div>
+
+                        <span
+                          className={`inline-flex items-center gap-1.5 text-sm font-bold shrink-0 whitespace-nowrap ${
+                            alert.severity === 'critical' ? 'text-[#a81a20]' : 'text-[#141211]'
+                          }`}
+                        >
+                          <span>{alert.actionLabel}</span>
+                          <ArrowRight className="w-4 h-4" />
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
+            </section>
+          )}
 
-              <div className="grid grid-cols-1 sm:flex sm:flex-wrap sm:items-center gap-y-2 sm:gap-x-6 text-sm tabular-nums">
-                <div className="flex items-baseline justify-between sm:justify-start gap-2">
-                  <span className={hasStockAttention ? 'text-[#855800]/80' : 'text-[#8E887D]'}>
-                    Open cell
-                  </span>
-                  <strong
-                    className={`font-semibold ${
-                      inventory.openCell.shortage > 0
-                        ? 'text-[#B83232]'
-                        : hasStockAttention
-                        ? 'text-[#855800]'
-                        : 'text-[#1F1E1B]'
-                    }`}
-                  >
-                    {formatSets(inventory.openCell.onHand)} sets
-                  </strong>
-                  {inventory.openCell.draftDemand > 0 && (
-                    <span className="text-xs opacity-75">
-                      ({formatSets(inventory.openCell.draftDemand, 1)} drafts)
-                    </span>
-                  )}
+          {/* 2. INVENTORY & SUPPLY HEALTH BAND (Asymmetric 8 / 4 on Desktop) */}
+          <section
+            aria-label="Inventory and supply health"
+            className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch"
+          >
+            {/* Left (8 cols): Chemical Readiness Anchor Card */}
+            <div className="lg:col-span-8 bg-[#111113] text-white rounded-[16px] p-5 sm:p-6 flex flex-col justify-between gap-5">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <div>
+                  <h2 className="text-lg font-bold text-white tracking-[-0.02em]">
+                    Chemical stock
+                  </h2>
+                  <p className="text-sm text-[#cfc7bc] mt-0.5">
+                    On hand compared against active draft estimates
+                  </p>
                 </div>
-
-                <div className="flex items-baseline justify-between sm:justify-start gap-2">
-                  <span className={hasStockAttention ? 'text-[#855800]/80' : 'text-[#8E887D]'}>
-                    Closed cell
-                  </span>
-                  <strong
-                    className={`font-semibold ${
-                      inventory.closedCell.shortage > 0
-                        ? 'text-[#B83232]'
-                        : hasStockAttention
-                        ? 'text-[#855800]'
-                        : 'text-[#1F1E1B]'
-                    }`}
-                  >
-                    {formatSets(inventory.closedCell.onHand)} sets
-                  </strong>
-                  {inventory.closedCell.draftDemand > 0 && (
-                    <span className="text-xs opacity-75">
-                      ({formatSets(inventory.closedCell.draftDemand, 1)} drafts)
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex items-baseline justify-between sm:justify-start gap-2">
-                  <span className={hasStockAttention ? 'text-[#855800]/80' : 'text-[#8E887D]'}>
-                    Lifetime use
-                  </span>
-                  <strong className={hasStockAttention ? 'text-[#855800]' : 'text-[#1F1E1B]'}>
+                <div className="text-sm text-[#cfc7bc] tabular-nums">
+                  Lifetime sprayed:{' '}
+                  <strong className="text-white font-semibold">
                     {formatSets(inventory.lifetimeTotal, 1)} sets
                   </strong>
                 </div>
+              </div>
 
-                {inventory.lowSupplyCount > 0 && lowSupplyNames && (
-                  <div className="flex items-baseline justify-between sm:justify-start gap-2">
-                    <span className="text-[#855800]/80">Low prep</span>
-                    <span className="font-medium text-[#855800] truncate">{lowSupplyNames}</span>
-                  </div>
-                )}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 pt-4 border-t border-white/10">
+                {[inventory.openCell, inventory.closedCell].map((chem) => {
+                  const statusTone =
+                    chem.status === 'shortage'
+                      ? 'text-[#fca5a5]'
+                      : chem.status === 'low'
+                      ? 'text-[#f6c453]'
+                      : 'text-[#6ee7b7]';
+
+                  const barTone =
+                    chem.status === 'shortage'
+                      ? 'bg-[#E60012]'
+                      : chem.status === 'low'
+                      ? 'bg-[#D4AF37]'
+                      : 'bg-[#34d399]';
+
+                  const valueTone =
+                    chem.status === 'shortage' ? 'text-[#fca5a5]' : 'text-[#D4AF37]';
+
+                  return (
+                    <div key={chem.key} className="space-y-2.5">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <span className="text-base font-bold text-white">{chem.label}</span>
+                        <span className={`text-sm font-semibold ${statusTone}`}>
+                          {chem.statusLabel}
+                        </span>
+                      </div>
+
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span
+                          className={`text-3xl font-bold tracking-[-0.03em] tabular-nums ${valueTone}`}
+                        >
+                          {formatSets(chem.onHand)}
+                        </span>
+                        <span className="text-sm text-[#cfc7bc] tabular-nums">sets on hand</span>
+                      </div>
+
+                      <div
+                        className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden"
+                        role="progressbar"
+                        aria-label={`${chem.label} stock coverage`}
+                        aria-valuenow={chem.coveragePercent}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                      >
+                        <div
+                          className={`h-full rounded-full transition-all duration-300 ${barTone}`}
+                          style={{ width: `${chem.coveragePercent}%` }}
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 text-sm text-[#cfc7bc] tabular-nums">
+                        <span>Draft demand: {formatSets(chem.draftDemand, 1)} sets</span>
+                        <span>
+                          Net:{' '}
+                          <strong
+                            className={
+                              chem.netAfterDrafts < 0 ? 'text-[#fca5a5]' : 'text-white'
+                            }
+                          >
+                            {chem.netAfterDrafts >= 0 ? '+' : ''}
+                            {formatSets(chem.netAfterDrafts, 1)}
+                          </strong>
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="pt-4 border-t border-white/10 flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleOpenRestock}
+                  className="min-h-[48px] px-4 rounded-[10px] bg-[#D4AF37] hover:bg-[#c19d2e] active:scale-[0.98] text-[#141211] font-bold text-sm inline-flex items-center justify-center gap-2 whitespace-nowrap transition-all"
+                >
+                  <ShoppingCart className="w-4 h-4 shrink-0" />
+                  <span>Restock chemicals</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onGoToWarehouse}
+                  className="min-h-[48px] px-4 rounded-[10px] bg-white/10 hover:bg-white/15 active:scale-[0.98] text-white font-semibold text-sm inline-flex items-center justify-center gap-2 whitespace-nowrap transition-all"
+                >
+                  <Warehouse className="w-4 h-4 shrink-0" />
+                  <span>Manage warehouse</span>
+                </button>
               </div>
             </div>
 
-            <div className="flex items-center gap-4 shrink-0 border-t border-current/10 pt-3 lg:border-t-0 lg:pt-0">
-              <button
-                type="button"
-                onClick={handleOpenRestock}
-                className={`min-h-[44px] px-2 -mx-2 text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-opacity hover:opacity-75 ${
-                  hasStockAttention ? 'text-[#855800]' : 'text-[#1F1E1B]'
-                }`}
-              >
-                <span>Restock</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
+            {/* Right (4 cols): Warehouse Supplies Watchlist */}
+            <div className="lg:col-span-4 bg-white rounded-[16px] border border-[#dfd9d0] p-5 sm:p-6 flex flex-col justify-between gap-4">
+              <div className="space-y-3">
+                <div className="flex items-baseline justify-between gap-2">
+                  <h2 className="text-lg font-bold text-[#141211] tracking-[-0.02em]">
+                    Supplies &amp; prep
+                  </h2>
+                  <span className="text-sm text-[#615a53] tabular-nums">
+                    {inventory.totalSupplyItems} tracked
+                  </span>
+                </div>
 
-              <button
-                type="button"
-                onClick={onGoToWarehouse}
-                className={`min-h-[44px] px-2 text-sm font-medium inline-flex items-center gap-1 whitespace-nowrap transition-opacity hover:opacity-75 ${
-                  hasStockAttention ? 'text-[#855800]/85' : 'text-[#5C5850]'
-                }`}
-              >
-                <span>Warehouse</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Clean Underline Tabs Separated by 1px Bottom Hairline */}
-      <nav
-        role="tablist"
-        aria-label="Dashboard sections"
-        className="flex items-center gap-6 border-b border-[#E5E0D6]"
-      >
-        {(
-          [
-            { id: 'overview', label: 'Operations' },
-            { id: 'financials', label: 'Profit & loss' },
-          ] as const
-        ).map((tab) => {
-          const active = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setActiveTab(tab.id)}
-              className={`relative min-h-[44px] pb-3 pt-1 text-[15px] whitespace-nowrap transition-colors duration-150 ${
-                active
-                  ? 'font-semibold text-[#1F1E1B]'
-                  : 'font-medium text-[#8E887D] hover:text-[#5C5850]'
-              }`}
-            >
-              {tab.label}
-              {active && (
-                <span
-                  aria-hidden="true"
-                  className="absolute inset-x-0 bottom-[-1px] h-[2px] bg-[#262420]"
-                />
-              )}
-            </button>
-          );
-        })}
-      </nav>
-
-      {/* =================================================================== */}
-      {/* TAB 1: OPERATIONS                                                   */}
-      {/* =================================================================== */}
-      {activeTab === 'overview' && (
-        <div className="space-y-8">
-          {/* Borderless Horizontal Metric / Filter Bar Separated by Thin Vertical Hairlines */}
-          <section aria-label="Filter jobs by stage">
-            <div
-              role="group"
-              aria-label="Filter jobs by stage"
-              className="flex items-stretch overflow-x-auto no-scrollbar border-b border-[#E5E0D6] divide-x divide-[#E5E0D6]"
-            >
-              {pipeline.buckets.map((bucket) => {
-                const active = pipelineFilter === bucket.id;
-                const displayLabel = bucket.id === 'all' ? 'Active jobs' : bucket.label;
-                return (
-                  <button
-                    key={bucket.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setPipelineFilter(bucket.id)}
-                    className={`relative flex-1 min-w-[132px] min-h-[72px] px-4 first:pl-0 py-3 text-left transition-colors duration-150 ${
-                      active ? 'text-[#1F1E1B]' : 'text-[#5C5850] hover:bg-[#F2EFE9]/50'
-                    }`}
-                  >
-                    <span
-                      className={`block text-xs whitespace-nowrap ${
-                        active ? 'font-semibold text-[#1F1E1B]' : 'font-medium text-[#8E887D]'
-                      }`}
-                    >
-                      {displayLabel}
-                    </span>
-                    <span className="mt-1 flex items-baseline gap-2 tabular-nums">
-                      <strong
-                        className={`text-2xl tracking-[-0.02em] ${
-                          active ? 'font-bold text-[#1F1E1B]' : 'font-semibold text-[#5C5850]'
-                        }`}
-                      >
-                        {bucket.count}
-                      </strong>
-                      {bucket.value > 0 && (
-                        <span className="text-xs text-[#8E887D]">
-                          {formatCurrency(bucket.value)}
-                        </span>
-                      )}
-                    </span>
-
-                    {active && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute inset-x-0 bottom-0 h-[2px] bg-[#262420]"
-                      />
+                {inventory.totalSupplyItems === 0 ? (
+                  <div className="py-4 space-y-2">
+                    <p className="text-sm text-[#615a53] leading-relaxed">
+                      No prep or job supplies tracked yet. Add poly sheeting, tape, suits, or
+                      nozzles to get low-stock alerts here.
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    {inventory.lowSupplyCount === 0 && (
+                      <p className="text-sm font-semibold text-[#157347]">
+                        All tracked supplies are stocked.
+                      </p>
                     )}
-                  </button>
-                );
-              })}
+
+                    <ul className="divide-y divide-[#dfd9d0] border-t border-[#dfd9d0]">
+                      {inventory.watchlistSupplies.map((item) => {
+                        const statusColor =
+                          item.status === 'out'
+                            ? 'text-[#a81a20]'
+                            : item.status === 'short_for_drafts' || item.status === 'low'
+                            ? 'text-[#9a5b00]'
+                            : 'text-[#615a53]';
+
+                        return (
+                          <li
+                            key={item.id}
+                            className="py-2.5 flex items-center justify-between gap-3"
+                          >
+                            <div className="min-w-0">
+                              <div className="text-[15px] font-semibold text-[#141211] truncate">
+                                {item.name}
+                              </div>
+                              <div className={`text-xs font-semibold mt-0.5 ${statusColor}`}>
+                                {item.statusLabel}
+                                {item.draftDemand > 0
+                                  ? ` · ${item.draftDemand} needed for drafts`
+                                  : ''}
+                              </div>
+                            </div>
+                            <span className="text-sm font-bold text-[#141211] tabular-nums shrink-0">
+                              {item.onHand} {item.unit}
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </>
+                )}
+              </div>
+
+              <div className="pt-3 border-t border-[#dfd9d0] flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleOpenRestock}
+                  className="flex-1 min-h-[48px] px-3.5 rounded-[10px] border border-[#92897f] bg-white hover:bg-[#f4f0e9] active:scale-[0.98] text-[#141211] text-sm font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-all"
+                >
+                  <ShoppingCart className="w-4 h-4 shrink-0" />
+                  <span>Order stock</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onGoToWarehouse}
+                  className="min-h-[48px] px-3.5 rounded-[10px] text-[#a81a20] hover:bg-[#fdf3f3] active:scale-[0.98] text-sm font-bold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-all"
+                >
+                  <span>All stock</span>
+                  <ArrowRight className="w-4 h-4 shrink-0" />
+                </button>
+              </div>
             </div>
           </section>
 
-          {/* Borderless Jobs Section Directly on Canvas */}
+          {/* 3. ESTIMATING PIPELINE & ACTIVE JOBS WORKSPACE */}
           <section
             ref={pipelineSectionRef}
             aria-labelledby="pipeline-heading"
             className="space-y-4 scroll-mt-20"
           >
-            {/* Quiet Section Header + Soft Filled Search Input */}
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-baseline gap-3">
-                <h2
-                  id="pipeline-heading"
-                  className="text-lg font-semibold tracking-[-0.02em] text-[#1F1E1B]"
-                >
-                  {pipelineFilter === 'all'
-                    ? 'All active jobs'
-                    : pipeline.buckets.find((b) => b.id === pipelineFilter)?.label || 'Jobs'}
-                </h2>
-                {hasActiveFilterOrSearch && (
-                  <span className="text-sm text-[#8E887D] tabular-nums">
-                    {filteredJobs.length} · {formatCurrency(filteredValueTotal)}
-                  </span>
-                )}
+            {/* Pipeline Title & Active Value */}
+            <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1">
+              <h2
+                id="pipeline-heading"
+                className="text-xl font-bold tracking-[-0.02em] text-[#141211]"
+              >
+                Estimating pipeline
+              </h2>
+              <p className="text-sm text-[#615a53] tabular-nums">
+                Active value:{' '}
+                <strong className="text-[#141211] font-bold">
+                  {formatCurrency(pipeline.activeTotalValue)}
+                </strong>{' '}
+                across {pipeline.activeCount} {pipeline.activeCount === 1 ? 'job' : 'jobs'}
+              </p>
+            </div>
+
+            {/* Stage Filter Strip + Live Search Bar */}
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+              <div
+                role="group"
+                aria-label="Filter jobs by stage"
+                className="flex items-center gap-1 p-1 rounded-[12px] bg-[#ebe4d9] border border-[#dfd9d0] overflow-x-auto"
+              >
+                {pipeline.buckets.map((bucket) => {
+                  const active = pipelineFilter === bucket.id;
+                  return (
+                    <button
+                      key={bucket.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setPipelineFilter(bucket.id)}
+                      className={`min-h-[44px] px-3.5 rounded-[9px] text-sm font-bold inline-flex items-center gap-2 whitespace-nowrap shrink-0 transition-all ${
+                        active
+                          ? 'bg-[#111113] text-white'
+                          : 'text-[#615a53] hover:text-[#141211]'
+                      }`}
+                    >
+                      <span>{bucket.label}</span>
+                      <span
+                        className={`text-xs tabular-nums ${
+                          active ? 'text-[#D4AF37]' : 'text-[#615a53]'
+                        }`}
+                      >
+                        {bucket.count}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
 
-              <div className="flex items-center gap-2 w-full sm:w-auto">
-                <div className="relative flex-1 sm:w-72">
-                  <Search
-                    aria-hidden="true"
-                    className="w-4 h-4 text-[#8E887D] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                  />
-                  <input
-                    type="search"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search customer or #invoice"
-                    aria-label="Search jobs by customer name, address, or invoice number"
-                    autoComplete="off"
-                    className="w-full min-h-[44px] pl-10 pr-10 rounded-[9px] bg-[#F2EFE9] border border-transparent focus:border-[#C9C2B5] focus:bg-[#FAF9F6] text-base sm:text-[15px] text-[#1F1E1B] placeholder:text-[#8E887D] outline-none transition-colors duration-150"
-                  />
-                  {searchQuery && (
-                    <button
-                      type="button"
-                      onClick={() => setSearchQuery('')}
-                      aria-label="Clear search"
-                      className="absolute right-0 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center text-[#8E887D] hover:text-[#1F1E1B]"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-
-                {hasActiveFilterOrSearch && (
+              <div className="relative w-full lg:w-80 shrink-0">
+                <Search
+                  aria-hidden="true"
+                  className="w-5 h-5 text-[#615a53] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search customer or #invoice"
+                  aria-label="Search jobs by customer name, address, or invoice number"
+                  autoComplete="off"
+                  className="w-full min-h-[48px] pl-11 pr-12 rounded-[10px] border border-[#92897f] bg-white text-base text-[#141211] placeholder:text-[#615a53] outline-none focus:border-[#141211] focus:ring-2 focus:ring-[#a81a20]/20"
+                />
+                {searchQuery && (
                   <button
                     type="button"
-                    onClick={() => {
-                      setPipelineFilter('all');
-                      setSearchQuery('');
-                    }}
-                    className="min-h-[44px] px-3 rounded-[9px] text-sm font-medium text-[#5C5850] hover:bg-[#F2EFE9] hover:text-[#1F1E1B] whitespace-nowrap transition-colors duration-150"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="Clear search"
+                    className="absolute right-0.5 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center text-[#615a53] hover:text-[#141211] rounded-[8px]"
                   >
-                    Clear
+                    <X className="w-4 h-4" />
                   </button>
                 )}
               </div>
             </div>
 
-            {/* Loading / Empty / Populated Directly on Canvas */}
-            {showInitialSkeleton ? (
-              <div
-                className="border-t border-[#E5E0D6] divide-y divide-[#E5E0D6]"
-                aria-busy="true"
-                aria-label="Loading jobs"
-              >
-                {[0, 1, 2, 3].map((idx) => (
-                  <div
-                    key={idx}
-                    className="py-4 flex items-center justify-between gap-4 animate-pulse"
-                  >
-                    <div className="space-y-2 flex-1 max-w-md">
-                      <div className="h-4 bg-[#F2EFE9] rounded w-48" />
-                      <div className="h-3.5 bg-[#F2EFE9] rounded w-32" />
-                    </div>
-                    <div className="h-4 bg-[#F2EFE9] rounded w-20" />
-                  </div>
-                ))}
-              </div>
-            ) : pipeline.nonArchivedCount === 0 ? (
-              <div className="border-t border-[#E5E0D6] py-14 text-center space-y-3">
-                <p className="text-base font-semibold text-[#1F1E1B]">No estimates yet</p>
-                <p className="text-sm text-[#8E887D] max-w-sm mx-auto">
-                  Start your first estimate to track chemical sets needed, work orders, and
-                  invoicing.
-                </p>
-                <div className="pt-2">
-                  <button
-                    type="button"
-                    onClick={onNewEstimate}
-                    className="min-h-[46px] px-5 rounded-[9px] bg-[#262420] hover:bg-[#3A3731] text-[#FAF9F6] text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors duration-150"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>Create first estimate</span>
-                  </button>
-                </div>
-              </div>
-            ) : filteredJobs.length === 0 ? (
-              <div className="border-t border-[#E5E0D6] py-14 text-center space-y-3">
-                <p className="text-base font-semibold text-[#1F1E1B]">No matching jobs</p>
-                <p className="text-sm text-[#8E887D] max-w-sm mx-auto">
-                  {searchQuery.trim()
-                    ? `Nothing matched “${searchQuery.trim()}” in this view.`
-                    : 'No jobs are currently in this stage.'}
-                </p>
-                <div className="pt-2 flex items-center justify-center gap-2.5">
+            {/* Pipeline List Panel */}
+            <div className="bg-white rounded-[16px] border border-[#dfd9d0] overflow-hidden">
+              {hasActiveFilterOrSearch && (
+                <div className="px-4 sm:px-5 py-2.5 bg-[#faf8f5] border-b border-[#dfd9d0] flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <span className="text-[#615a53] tabular-nums">
+                    Showing <strong className="text-[#141211]">{filteredJobs.length}</strong>{' '}
+                    {filteredJobs.length === 1 ? 'job' : 'jobs'} ·{' '}
+                    <strong className="text-[#141211]">
+                      {formatCurrency(filteredValueTotal)}
+                    </strong>
+                    {searchQuery.trim() ? ` matching “${searchQuery.trim()}”` : ''}
+                  </span>
                   <button
                     type="button"
                     onClick={() => {
                       setPipelineFilter('all');
                       setSearchQuery('');
                     }}
-                    className="min-h-[44px] px-4 rounded-[9px] bg-[#F2EFE9] hover:bg-[#E9E4DB] text-[#1F1E1B] text-sm font-medium"
+                    className="min-h-[44px] px-3 -my-1.5 rounded-[8px] text-sm font-bold text-[#a81a20] hover:bg-[#fdf3f3]"
                   >
                     Clear filters
                   </button>
-                  <button
-                    type="button"
-                    onClick={onNewEstimate}
-                    className="min-h-[44px] px-4 rounded-[9px] bg-[#262420] hover:bg-[#3A3731] text-[#FAF9F6] text-sm font-semibold"
+                </div>
+              )}
+
+              {/* Loading Skeleton State */}
+              {showInitialSkeleton ? (
+                <div className="divide-y divide-[#dfd9d0]" aria-busy="true" aria-label="Loading jobs">
+                  {[0, 1, 2, 3].map((idx) => (
+                    <div
+                      key={idx}
+                      className="px-4 sm:px-5 py-4 flex items-center justify-between gap-4 animate-pulse"
+                    >
+                      <div className="space-y-2 flex-1 max-w-md">
+                        <div className="h-4 bg-[#ebe4d9] rounded w-48" />
+                        <div className="h-3.5 bg-[#f4f0e9] rounded w-32" />
+                      </div>
+                      <div className="h-5 bg-[#ebe4d9] rounded w-20" />
+                    </div>
+                  ))}
+                </div>
+              ) : pipeline.nonArchivedCount === 0 ? (
+                /* Zero-Data Onboarding Empty State */
+                <div className="px-6 py-12 text-center space-y-3">
+                  <p className="text-lg font-bold text-[#141211]">No estimates yet</p>
+                  <p className="text-base text-[#615a53] max-w-md mx-auto">
+                    Create your first estimate to track chemical sets needed, dispatch crew work
+                    orders, and invoice finished jobs.
+                  </p>
+                  <div className="pt-2">
+                    <button
+                      type="button"
+                      onClick={onNewEstimate}
+                      className="min-h-[52px] px-6 rounded-[10px] bg-[#E60012] hover:bg-[#b4161e] active:scale-[0.98] text-white font-bold text-base inline-flex items-center justify-center gap-2 transition-all"
+                    >
+                      <Plus className="w-5 h-5" />
+                      <span>Create first estimate</span>
+                    </button>
+                  </div>
+                </div>
+              ) : filteredJobs.length === 0 ? (
+                /* Zero-Match Filter/Search Empty State */
+                <div className="px-6 py-12 text-center space-y-3">
+                  <p className="text-lg font-bold text-[#141211]">No matching jobs</p>
+                  <p className="text-sm text-[#615a53] max-w-md mx-auto">
+                    {searchQuery.trim()
+                      ? `Nothing matched “${searchQuery.trim()}” in this view. Try clearing your search or switching stages.`
+                      : 'No jobs are currently in this stage.'}
+                  </p>
+                  <div className="pt-2 flex flex-wrap items-center justify-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPipelineFilter('all');
+                        setSearchQuery('');
+                      }}
+                      className="min-h-[48px] px-5 rounded-[10px] border border-[#92897f] bg-white hover:bg-[#f4f0e9] text-[#141211] font-bold text-sm"
+                    >
+                      Clear filters
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onNewEstimate}
+                      className="min-h-[48px] px-5 rounded-[10px] bg-[#E60012] hover:bg-[#b4161e] text-white font-bold text-sm inline-flex items-center gap-1.5"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>New estimate</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  {/* Desktop Column Header */}
+                  <div
+                    aria-hidden="true"
+                    className="hidden md:grid md:grid-cols-[minmax(0,2.2fr)_minmax(150px,1.15fr)_minmax(130px,0.95fr)_minmax(100px,0.8fr)_132px] gap-4 px-5 py-3 bg-[#faf8f5] border-b border-[#dfd9d0] text-xs font-bold text-[#615a53]"
                   >
-                    New estimate
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="border-t border-[#E5E0D6]">
-                {/* Desktop Column Header */}
-                <div
-                  aria-hidden="true"
-                  className="hidden md:grid md:grid-cols-[minmax(0,2.2fr)_minmax(150px,1.15fr)_minmax(130px,0.95fr)_minmax(100px,0.8fr)_120px] gap-4 py-3 border-b border-[#E5E0D6] text-xs font-medium text-[#8E887D]"
-                >
-                  <span>Customer</span>
-                  <span>Status</span>
-                  <span>Foam sets</span>
-                  <span className="text-right">Value</span>
-                  <span className="text-right">Actions</span>
-                </div>
+                    <span>Customer &amp; job</span>
+                    <span>Stage</span>
+                    <span>Foam demand</span>
+                    <span className="text-right">Value</span>
+                    <span className="text-right">Actions</span>
+                  </div>
 
-                {/* Hairline Rows Directly on Canvas */}
-                <ul className="divide-y divide-[#E5E0D6] border-b border-[#E5E0D6]">
-                  {filteredJobs.map((est) => {
-                    const stage = getStagePresentation(est);
-                    const foamDemand = formatFoamDemand(est);
-                    const locationHint = [est.customer?.city, est.customer?.address]
-                      .filter(Boolean)
-                      .slice(0, 1)
-                      .join('');
-                    const isPdfBusy = downloadingInvoiceId === est.id;
-                    const isPaidOrReady =
-                      est.status === 'Paid' ||
-                      (est.status === 'Work Order' && est.executionStatus === 'Completed');
+                  {/* Unified Responsive Job Rows (No nested interactive elements) */}
+                  <ul className="divide-y divide-[#dfd9d0]">
+                    {filteredJobs.map((est) => {
+                      const stage = getStagePresentation(est);
+                      const foamDemand = formatFoamDemand(est);
+                      const locationHint = [est.customer?.city, est.customer?.address]
+                        .filter(Boolean)
+                        .slice(0, 1)
+                        .join('');
+                      const isPdfBusy = downloadingInvoiceId === est.id;
 
-                    return (
-                      <li
-                        key={est.id}
-                        className="group hover:bg-[#F2EFE9] transition-colors duration-150"
-                      >
-                        {/* DESKTOP ROW */}
-                        <div className="hidden md:grid md:grid-cols-[minmax(0,2.2fr)_minmax(150px,1.15fr)_minmax(130px,0.95fr)_minmax(100px,0.8fr)_120px] gap-4 items-center py-2">
-                          <button
-                            type="button"
-                            onClick={() => onEditEstimate(est)}
-                            className="col-span-4 grid grid-cols-[minmax(0,2.2fr)_minmax(150px,1.15fr)_minmax(130px,0.95fr)_minmax(100px,0.8fr)] gap-4 items-center text-left min-h-[52px] py-1.5 px-1 -mx-1"
-                          >
-                            <span className="min-w-0 block">
-                              <span className="block text-[15px] font-semibold text-[#1F1E1B] truncate">
-                                {est.customer?.name || 'Unnamed customer'}
+                      return (
+                        <li
+                          key={est.id}
+                          className="group hover:bg-[#f4f0e9]/55 transition-colors"
+                        >
+                          {/* DESKTOP ROW */}
+                          <div className="hidden md:grid md:grid-cols-[minmax(0,2.2fr)_minmax(150px,1.15fr)_minmax(130px,0.95fr)_minmax(100px,0.8fr)_132px] gap-4 items-center px-5 py-2.5">
+                            <button
+                              type="button"
+                              onClick={() => onEditEstimate(est)}
+                              className="col-span-4 grid grid-cols-[minmax(0,2.2fr)_minmax(150px,1.15fr)_minmax(130px,0.95fr)_minmax(100px,0.8fr)] gap-4 items-center text-left min-h-[52px] -mx-2 px-2 rounded-[10px] focus-visible:outline-[#a81a20]"
+                            >
+                              <span className="min-w-0 block">
+                                <span className="block text-[15px] font-bold text-[#141211] truncate group-hover:text-[#a81a20] transition-colors">
+                                  {est.customer?.name || 'Unnamed customer'}
+                                </span>
+                                <span className="block text-xs text-[#615a53] truncate mt-0.5 tabular-nums">
+                                  {formatShortDate(est.date)}
+                                  {locationHint ? ` · ${locationHint}` : ''}
+                                </span>
                               </span>
-                              <span className="block text-xs text-[#8E887D] truncate mt-0.5 tabular-nums">
-                                {formatShortDate(est.date)}
-                                {locationHint ? ` · ${locationHint}` : ''}
-                              </span>
-                            </span>
 
-                            <span className="min-w-0">
                               <span
-                                className={`inline-flex items-center gap-1.5 text-xs font-medium px-2 py-0.5 rounded-[6px] ${
-                                  isPaidOrReady
-                                    ? 'bg-[#EBF4EE] text-[#226640]'
-                                    : stage.tone === 'amber'
-                                    ? 'bg-[#FBF4E4] text-[#855800]'
-                                    : 'text-[#5C5850] px-0'
-                                }`}
+                                className={`inline-flex items-center gap-1.5 text-sm font-semibold truncate ${toneTextClass[stage.tone]}`}
                               >
                                 {est.status === 'Work Order' &&
                                   est.executionStatus === 'Completed' && (
-                                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                    <CheckCircle2 className="w-4 h-4 shrink-0" />
                                   )}
                                 {est.status === 'Work Order' &&
                                   est.executionStatus !== 'Completed' && (
-                                    <Clock className="w-3.5 h-3.5 shrink-0" />
+                                    <Clock className="w-4 h-4 shrink-0" />
                                   )}
                                 <span className="truncate">{stage.label}</span>
                               </span>
-                            </span>
 
-                            <span className="text-sm text-[#5C5850] tabular-nums truncate">
-                              {foamDemand}
-                            </span>
-
-                            <span className="text-right text-[15px] font-semibold text-[#1F1E1B] tabular-nums">
-                              {formatCurrency(est.totalValue)}
-                            </span>
-                          </button>
-
-                          <div className="flex items-center justify-end gap-1">
-                            {est.status === 'Invoiced' && onViewInvoice && (
-                              <button
-                                type="button"
-                                disabled={isPdfBusy}
-                                onClick={(e) => void handleInvoicePdfClick(est, e)}
-                                aria-label={`Download invoice PDF for ${
-                                  est.customer?.name || 'job'
-                                }`}
-                                className="min-h-[44px] px-2.5 rounded-[8px] text-[#5C5850] hover:text-[#1F1E1B] hover:bg-[#E5E0D6]/60 text-xs font-medium inline-flex items-center gap-1 whitespace-nowrap transition-colors duration-150"
-                              >
-                                {isPdfBusy ? (
-                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                ) : (
-                                  <FileDown className="w-3.5 h-3.5" />
-                                )}
-                                <span>PDF</span>
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              aria-label={`Delete or cancel ${est.customer?.name || 'job'}`}
-                              onClick={() => setPendingDeleteJob(est)}
-                              className="min-w-[44px] min-h-[44px] rounded-[8px] text-[#8E887D] hover:text-[#B83232] hover:bg-[#B83232]/10 inline-flex items-center justify-center transition-colors duration-150"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-                        </div>
-
-                        {/* MOBILE RECEIPT-ALIGNED ROW */}
-                        <div className="md:hidden flex items-center">
-                          <button
-                            type="button"
-                            onClick={() => onEditEstimate(est)}
-                            className="flex-1 min-w-0 min-h-[68px] py-3.5 pr-3 text-left space-y-1"
-                          >
-                            <div className="flex items-baseline justify-between gap-3">
-                              <span className="text-base font-semibold text-[#1F1E1B] truncate">
-                                {est.customer?.name || 'Unnamed customer'}
+                              <span className="text-sm text-[#4a443e] tabular-nums truncate">
+                                {foamDemand}
                               </span>
-                              <span className="text-base font-semibold text-[#1F1E1B] tabular-nums shrink-0">
+
+                              <span className="text-right text-[15px] font-bold text-[#141211] tabular-nums">
                                 {formatCurrency(est.totalValue)}
                               </span>
-                            </div>
-                            <div className="flex items-center justify-between gap-2 text-sm">
-                              <span
-                                className={`font-medium truncate ${
-                                  isPaidOrReady
-                                    ? 'text-[#226640]'
-                                    : stage.tone === 'amber'
-                                    ? 'text-[#855800]'
-                                    : 'text-[#5C5850]'
-                                }`}
-                              >
-                                {stage.label}
-                              </span>
-                              <span className="text-xs text-[#8E887D] tabular-nums shrink-0">
-                                {foamDemand !== '—'
-                                  ? `${foamDemand} · ${formatShortDate(est.date)}`
-                                  : formatShortDate(est.date)}
-                              </span>
-                            </div>
-                          </button>
+                            </button>
 
-                          <div className="flex items-center shrink-0">
-                            {est.status === 'Invoiced' && onViewInvoice && (
+                            <div className="flex items-center justify-end gap-1.5">
+                              {est.status === 'Invoiced' && onViewInvoice && (
+                                <button
+                                  type="button"
+                                  disabled={isPdfBusy}
+                                  onClick={(e) => void handleInvoicePdfClick(est, e)}
+                                  aria-label={`Download invoice PDF for ${est.customer?.name || 'job'}`}
+                                  className="min-h-[44px] px-3 rounded-[8px] border border-[#dfd9d0] bg-white hover:bg-[#ebe4d9] text-[#141211] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
+                                >
+                                  {isPdfBusy ? (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  ) : (
+                                    <FileDown className="w-3.5 h-3.5" />
+                                  )}
+                                  <span>PDF</span>
+                                </button>
+                              )}
                               <button
                                 type="button"
-                                disabled={isPdfBusy}
-                                onClick={(e) => void handleInvoicePdfClick(est, e)}
-                                aria-label={`Download invoice PDF for ${
-                                  est.customer?.name || 'job'
-                                }`}
-                                className="min-w-[44px] min-h-[44px] rounded-[8px] text-[#5C5850] hover:text-[#1F1E1B] inline-flex items-center justify-center"
+                                aria-label={`Delete or cancel ${est.customer?.name || 'job'}`}
+                                onClick={() => setPendingDeleteJob(est)}
+                                className="min-w-[44px] min-h-[44px] rounded-[8px] text-[#615a53] hover:text-[#a81a20] hover:bg-[#fdf3f3] inline-flex items-center justify-center transition-colors"
                               >
-                                {isPdfBusy ? (
-                                  <Loader2 className="w-4 h-4 animate-spin" />
-                                ) : (
-                                  <FileDown className="w-4 h-4" />
-                                )}
+                                <Trash2 className="w-4 h-4" />
                               </button>
-                            )}
+                            </div>
+                          </div>
+
+                          {/* MOBILE RECEIPT-ALIGNED ROW */}
+                          <div className="md:hidden flex items-stretch">
                             <button
                               type="button"
-                              aria-label={`Delete or cancel ${est.customer?.name || 'job'}`}
-                              onClick={() => setPendingDeleteJob(est)}
-                              className="min-w-[44px] min-h-[44px] -mr-2 rounded-[8px] text-[#8E887D] hover:text-[#B83232] inline-flex items-center justify-center"
+                              onClick={() => onEditEstimate(est)}
+                              className="flex-1 min-w-0 min-h-[72px] px-4 py-3 text-left active:bg-[#ebe4d9] transition-colors space-y-1"
                             >
-                              <Trash2 className="w-4 h-4" />
+                              <div className="flex items-baseline justify-between gap-3">
+                                <span className="text-base font-bold text-[#141211] truncate">
+                                  {est.customer?.name || 'Unnamed customer'}
+                                </span>
+                                <span className="text-base font-bold text-[#141211] tabular-nums shrink-0">
+                                  {formatCurrency(est.totalValue)}
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between gap-2 text-sm">
+                                <span
+                                  className={`font-semibold truncate ${toneTextClass[stage.tone]}`}
+                                >
+                                  {stage.label}
+                                </span>
+                                <span className="text-xs text-[#615a53] tabular-nums shrink-0">
+                                  {foamDemand !== '—'
+                                    ? `${foamDemand} · ${formatShortDate(est.date)}`
+                                    : formatShortDate(est.date)}
+                                </span>
+                              </div>
                             </button>
+
+                            <div className="flex items-center gap-0.5 pr-2 shrink-0 border-l border-[#f0ebe3]">
+                              {est.status === 'Invoiced' && onViewInvoice && (
+                                <button
+                                  type="button"
+                                  disabled={isPdfBusy}
+                                  onClick={(e) => void handleInvoicePdfClick(est, e)}
+                                  aria-label={`Download invoice PDF for ${est.customer?.name || 'job'}`}
+                                  className="min-w-[44px] min-h-[44px] rounded-[8px] text-[#141211] hover:bg-[#ebe4d9] inline-flex items-center justify-center"
+                                >
+                                  {isPdfBusy ? (
+                                    <Loader2 className="w-4 h-4 animate-spin" />
+                                  ) : (
+                                    <FileDown className="w-4 h-4" />
+                                  )}
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                aria-label={`Delete or cancel ${est.customer?.name || 'job'}`}
+                                onClick={() => setPendingDeleteJob(est)}
+                                className="min-w-[44px] min-h-[44px] rounded-[8px] text-[#615a53] hover:text-[#a81a20] hover:bg-[#fdf3f3] inline-flex items-center justify-center"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
                           </div>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </>
+              )}
+            </div>
           </section>
         </div>
       )}
 
       {/* =================================================================== */}
-      {/* TAB 2: PROFIT & LOSS (Borderless Hairline Summary & Ledger)         */}
+      {/* TAB 2: PROFIT & LOSS (Unified Warm-Paper / Charcoal Financial View) */}
       {/* =================================================================== */}
       {activeTab === 'financials' && (
-        <div className="space-y-8">
-          {/* Borderless 4-Metric Horizontal Financial Strip */}
+        <div className="space-y-6">
+          {/* 4-Metric Financial Strip */}
           <section
             aria-label="Financial summary"
-            className="grid grid-cols-1 md:grid-cols-4 border-b border-[#E5E0D6] divide-y md:divide-y-0 md:divide-x divide-[#E5E0D6]"
+            className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"
           >
-            <div className="py-4 md:pr-6 flex flex-col justify-between gap-1">
-              <span className="text-xs font-medium text-[#8E887D]">Total sold revenue</span>
-              <span className="text-2xl sm:text-3xl font-bold tracking-[-0.03em] tabular-nums text-[#1F1E1B]">
+            <div className="bg-[#111113] text-white rounded-[16px] p-5 flex flex-col justify-between gap-2">
+              <span className="text-sm font-semibold text-[#cfc7bc]">Total sold revenue</span>
+              <span className="text-3xl font-bold tracking-[-0.03em] tabular-nums text-[#D4AF37]">
                 {formatCurrency(financials.totalRevenue)}
               </span>
-              <span className="text-xs text-[#8E887D] tabular-nums">
+              <span className="text-xs text-[#cfc7bc] tabular-nums">
                 {financials.jobCount} {financials.jobCount === 1 ? 'job' : 'jobs'} (sold &amp;
                 paid)
               </span>
             </div>
 
-            <div className="py-4 md:px-6 flex flex-col justify-between gap-1">
-              <span className="text-xs font-medium text-[#8E887D]">Est. net profit</span>
+            <div className="bg-white rounded-[16px] border border-[#dfd9d0] p-5 flex flex-col justify-between gap-2">
+              <span className="text-sm font-semibold text-[#615a53]">Est. net profit</span>
               <span
-                className={`text-2xl sm:text-3xl font-bold tracking-[-0.03em] tabular-nums ${
-                  financials.netProfit >= 0 ? 'text-[#226640]' : 'text-[#B83232]'
+                className={`text-3xl font-bold tracking-[-0.03em] tabular-nums ${
+                  financials.netProfit >= 0 ? 'text-[#157347]' : 'text-[#a81a20]'
                 }`}
               >
                 {formatCurrency(financials.netProfit)}
               </span>
-              <span className="text-xs text-[#8E887D]">Revenue minus COGS</span>
+              <span className="text-xs text-[#615a53]">Revenue minus total COGS</span>
             </div>
 
-            <div className="py-4 md:px-6 flex flex-col justify-between gap-1">
-              <span className="text-xs font-medium text-[#8E887D]">Gross margin</span>
+            <div className="bg-white rounded-[16px] border border-[#dfd9d0] p-5 flex flex-col justify-between gap-2">
+              <span className="text-sm font-semibold text-[#615a53]">Gross margin</span>
               <span
-                className={`text-2xl sm:text-3xl font-bold tracking-[-0.03em] tabular-nums ${
+                className={`text-3xl font-bold tracking-[-0.03em] tabular-nums ${
                   financials.marginPercent >= 30
-                    ? 'text-[#226640]'
+                    ? 'text-[#157347]'
                     : financials.marginPercent >= 15
-                    ? 'text-[#855800]'
-                    : 'text-[#B83232]'
+                    ? 'text-[#9a5b00]'
+                    : 'text-[#a81a20]'
                 }`}
               >
                 {financials.marginPercent.toFixed(1)}%
               </span>
-              <span className="text-xs text-[#8E887D]">Target benchmark: 40%+</span>
+              <span className="text-xs text-[#615a53]">Target benchmark: 40%+</span>
             </div>
 
-            <div className="py-4 md:pl-6 space-y-2.5">
+            <div className="bg-white rounded-[16px] border border-[#dfd9d0] p-5 space-y-3">
               <div className="flex items-baseline justify-between gap-2">
-                <span className="text-xs font-medium text-[#8E887D]">Cost breakdown</span>
-                <span className="text-xs font-semibold text-[#1F1E1B] tabular-nums">
+                <span className="text-sm font-semibold text-[#615a53]">Cost breakdown</span>
+                <span className="text-xs font-semibold text-[#615a53] tabular-nums">
                   {formatCurrency(financials.totalCOGS)}
                 </span>
               </div>
 
-              <div className="space-y-2 text-xs tabular-nums">
+              <div className="space-y-2 text-xs font-semibold tabular-nums">
                 <div className="space-y-1">
-                  <div className="flex justify-between">
-                    <span className="text-[#5C5850]">Materials</span>
-                    <span className="font-medium text-[#1F1E1B]">
-                      {formatCurrency(financials.chemCost)}
-                    </span>
+                  <div className="flex justify-between text-[#141211]">
+                    <span className="text-[#615a53]">Materials</span>
+                    <span>{formatCurrency(financials.chemCost)}</span>
                   </div>
-                  <div className="w-full h-1 rounded-full bg-[#E5E0D6] overflow-hidden">
+                  <div className="w-full h-1.5 rounded-full bg-[#ebe4d9] overflow-hidden">
                     <div
-                      className="h-full rounded-full bg-[#262420]"
+                      className="h-full rounded-full bg-[#E60012]"
                       style={{ width: `${financials.chemSharePercent}%` }}
                     />
                   </div>
                 </div>
 
                 <div className="space-y-1">
-                  <div className="flex justify-between">
-                    <span className="text-[#5C5850]">Labor</span>
-                    <span className="font-medium text-[#1F1E1B]">
-                      {formatCurrency(financials.laborCost)}
-                    </span>
+                  <div className="flex justify-between text-[#141211]">
+                    <span className="text-[#615a53]">Labor</span>
+                    <span>{formatCurrency(financials.laborCost)}</span>
                   </div>
-                  <div className="w-full h-1 rounded-full bg-[#E5E0D6] overflow-hidden">
+                  <div className="w-full h-1.5 rounded-full bg-[#ebe4d9] overflow-hidden">
                     <div
-                      className="h-full rounded-full bg-[#8E887D]"
+                      className="h-full rounded-full bg-[#111113]"
                       style={{ width: `${financials.laborSharePercent}%` }}
                     />
                   </div>
                 </div>
+
+                {financials.otherCost > 0 && (
+                  <div className="flex justify-between text-[#615a53] pt-0.5">
+                    <span>Trip &amp; misc fees</span>
+                    <span className="text-[#141211]">{formatCurrency(financials.otherCost)}</span>
+                  </div>
+                )}
               </div>
             </div>
           </section>
 
-          {/* Borderless Job Profitability Ledger */}
-          <section aria-labelledby="pnl-ledger-heading" className="space-y-3">
-            <div className="flex items-baseline justify-between gap-3">
-              <h2
-                id="pnl-ledger-heading"
-                className="text-lg font-semibold text-[#1F1E1B] tracking-[-0.02em]"
-              >
-                Job profitability
-              </h2>
-              <span className="text-sm text-[#8E887D] tabular-nums">
-                {financials.rows.length} {financials.rows.length === 1 ? 'job' : 'jobs'}
-              </span>
-            </div>
-
-            {financials.rows.length === 0 ? (
-              <div className="border-t border-[#E5E0D6] py-14 text-center space-y-3">
-                <p className="text-base font-semibold text-[#1F1E1B]">No sold jobs yet</p>
-                <p className="text-sm text-[#8E887D] max-w-sm mx-auto">
-                  Once an estimate is marked sold, invoiced, or paid, its projected and realized
-                  profitability appears here.
-                </p>
-                <div className="pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('overview')}
-                    className="min-h-[44px] px-4 rounded-[9px] bg-[#F2EFE9] hover:bg-[#E9E4DB] text-[#1F1E1B] text-sm font-medium"
-                  >
-                    Back to operations
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="border-t border-[#E5E0D6]">
-                <div
-                  aria-hidden="true"
-                  className="hidden md:grid md:grid-cols-[minmax(0,2fr)_110px_110px_110px_115px_85px] gap-4 py-3 border-b border-[#E5E0D6] text-xs font-medium text-[#8E887D]"
+          {/* Responsive Job Profitability Ledger */}
+          <section aria-labelledby="pnl-ledger-heading">
+            <div className="bg-white rounded-[16px] border border-[#dfd9d0] overflow-hidden">
+              <div className="px-4 sm:px-5 py-4 border-b border-[#dfd9d0] flex items-baseline justify-between gap-3">
+                <h2
+                  id="pnl-ledger-heading"
+                  className="text-lg font-bold text-[#141211] tracking-[-0.02em]"
                 >
-                  <span>Job / customer</span>
-                  <span>Basis</span>
-                  <span className="text-right">Revenue</span>
-                  <span className="text-right">COGS</span>
-                  <span className="text-right">Net profit</span>
-                  <span className="text-right">Margin</span>
-                </div>
+                  Job profitability
+                </h2>
+                <span className="text-sm text-[#615a53] tabular-nums">
+                  {financials.rows.length} {financials.rows.length === 1 ? 'job' : 'jobs'}
+                </span>
+              </div>
 
-                <ul className="divide-y divide-[#E5E0D6] border-b border-[#E5E0D6]">
-                  {financials.rows.map(
-                    ({ job, isRealized, revenue, cogs, netProfit, marginPercent }) => {
+              {financials.rows.length === 0 ? (
+                <div className="px-6 py-12 text-center space-y-3">
+                  <p className="text-lg font-bold text-[#141211]">No sold jobs yet</p>
+                  <p className="text-sm text-[#615a53] max-w-md mx-auto">
+                    Once an estimate is marked sold, invoiced, or paid, its projected and realized
+                    profitability appears here.
+                  </p>
+                  <div className="pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('overview')}
+                      className="min-h-[48px] px-5 rounded-[10px] border border-[#92897f] bg-white hover:bg-[#f4f0e9] text-[#141211] font-bold text-sm"
+                    >
+                      Back to operations
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  {/* Desktop P&L Column Header */}
+                  <div
+                    aria-hidden="true"
+                    className="hidden md:grid md:grid-cols-[minmax(0,2fr)_110px_110px_110px_115px_85px] gap-4 px-5 py-3 bg-[#faf8f5] border-b border-[#dfd9d0] text-xs font-bold text-[#615a53]"
+                  >
+                    <span>Job / customer</span>
+                    <span>Basis</span>
+                    <span className="text-right">Revenue</span>
+                    <span className="text-right">COGS</span>
+                    <span className="text-right">Net profit</span>
+                    <span className="text-right">Margin</span>
+                  </div>
+
+                  <ul className="divide-y divide-[#dfd9d0]">
+                    {financials.rows.map(({ job, isRealized, revenue, cogs, netProfit, marginPercent }) => {
                       const marginColor =
                         marginPercent >= 40
-                          ? 'text-[#226640]'
+                          ? 'text-[#157347]'
                           : marginPercent >= 20
-                          ? 'text-[#855800]'
-                          : 'text-[#B83232]';
+                          ? 'text-[#9a5b00]'
+                          : 'text-[#a81a20]';
 
                       return (
-                        <li
-                          key={job.id}
-                          className="hover:bg-[#F2EFE9] transition-colors duration-150"
-                        >
+                        <li key={job.id} className="hover:bg-[#f4f0e9]/55 transition-colors">
                           {/* Desktop row */}
                           <button
                             type="button"
                             onClick={() => onEditEstimate(job)}
-                            className="hidden md:grid md:grid-cols-[minmax(0,2fr)_110px_110px_110px_115px_85px] gap-4 items-center w-full py-3.5 text-left"
+                            className="hidden md:grid md:grid-cols-[minmax(0,2fr)_110px_110px_110px_115px_85px] gap-4 items-center w-full px-5 py-3.5 text-left"
                           >
                             <span className="min-w-0 block">
-                              <span className="block text-[15px] font-semibold text-[#1F1E1B] truncate">
+                              <span className="block text-[15px] font-bold text-[#141211] truncate">
                                 {job.customer?.name || 'Unnamed customer'}
                               </span>
-                              <span className="block text-xs text-[#8E887D] tabular-nums mt-0.5">
+                              <span className="block text-xs text-[#615a53] tabular-nums mt-0.5">
                                 {job.invoiceNumber
                                   ? `#${job.invoiceNumber}`
                                   : `Job ${job.id.slice(0, 8)}`}{' '}
@@ -871,54 +1049,48 @@ export const Dashboard: React.FC<DashboardProps> = ({
                               </span>
                             </span>
 
-                            <span>
-                              <span
-                                className={`inline-block text-xs font-medium px-2 py-0.5 rounded-[6px] ${
-                                  isRealized
-                                    ? 'bg-[#EBF4EE] text-[#226640]'
-                                    : 'text-[#5C5850] px-0'
-                                }`}
-                              >
-                                {isRealized ? 'Realized' : 'Projected'}
-                              </span>
+                            <span
+                              className={`text-xs font-bold ${
+                                isRealized ? 'text-[#157347]' : 'text-[#615a53]'
+                              }`}
+                            >
+                              {isRealized ? 'Realized' : 'Projected'}
                             </span>
 
-                            <span className="text-right text-sm font-medium text-[#1F1E1B] tabular-nums">
+                            <span className="text-right text-sm font-semibold text-[#141211] tabular-nums">
                               {formatCurrency(revenue)}
                             </span>
 
-                            <span className="text-right text-sm font-medium text-[#B83232] tabular-nums">
+                            <span className="text-right text-sm font-semibold text-[#a81a20] tabular-nums">
                               -{formatCurrency(cogs)}
                             </span>
 
                             <span
-                              className={`text-right text-[15px] font-semibold tabular-nums ${
-                                netProfit >= 0 ? 'text-[#226640]' : 'text-[#B83232]'
+                              className={`text-right text-[15px] font-bold tabular-nums ${
+                                netProfit >= 0 ? 'text-[#157347]' : 'text-[#a81a20]'
                               }`}
                             >
                               {formatCurrency(netProfit)}
                             </span>
 
-                            <span
-                              className={`text-right text-sm font-semibold tabular-nums ${marginColor}`}
-                            >
+                            <span className={`text-right text-sm font-bold tabular-nums ${marginColor}`}>
                               {marginPercent.toFixed(1)}%
                             </span>
                           </button>
 
-                          {/* Mobile receipt row */}
+                          {/* Mobile Receipt Card Row */}
                           <button
                             type="button"
                             onClick={() => onEditEstimate(job)}
-                            className="md:hidden w-full py-3.5 text-left space-y-1"
+                            className="md:hidden w-full px-4 py-3.5 text-left active:bg-[#ebe4d9] space-y-1.5"
                           >
                             <div className="flex items-baseline justify-between gap-3">
-                              <span className="text-base font-semibold text-[#1F1E1B] truncate">
+                              <span className="text-base font-bold text-[#141211] truncate">
                                 {job.customer?.name || 'Unnamed customer'}
                               </span>
                               <span
-                                className={`text-base font-semibold tabular-nums shrink-0 ${
-                                  netProfit >= 0 ? 'text-[#226640]' : 'text-[#B83232]'
+                                className={`text-base font-bold tabular-nums shrink-0 ${
+                                  netProfit >= 0 ? 'text-[#157347]' : 'text-[#a81a20]'
                                 }`}
                               >
                                 {formatCurrency(netProfit)}
@@ -926,35 +1098,31 @@ export const Dashboard: React.FC<DashboardProps> = ({
                             </div>
 
                             <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
-                              <span className="text-[#8E887D]">
-                                <span
-                                  className={
-                                    isRealized
-                                      ? 'font-semibold text-[#226640]'
-                                      : 'font-medium text-[#5C5850]'
-                                  }
+                              <span className="text-[#615a53]">
+                                <strong
+                                  className={isRealized ? 'text-[#157347]' : 'text-[#615a53]'}
                                 >
                                   {isRealized ? 'Realized' : 'Projected'}
-                                </span>{' '}
+                                </strong>{' '}
                                 · Rev {formatCurrency(revenue)} · Cost {formatCurrency(cogs)}
                               </span>
-                              <span className={`font-semibold shrink-0 ${marginColor}`}>
+                              <span className={`font-bold shrink-0 ${marginColor}`}>
                                 {marginPercent.toFixed(1)}%
                               </span>
                             </div>
                           </button>
                         </li>
                       );
-                    }
-                  )}
-                </ul>
-              </div>
-            )}
+                    })}
+                  </ul>
+                </>
+              )}
+            </div>
           </section>
         </div>
       )}
 
-      {/* Safe Destructive Confirmation BottomSheet */}
+      {/* Safe Destructive Confirmation BottomSheet (Replaces native window.confirm) */}
       <BottomSheet
         open={Boolean(pendingDeleteJob)}
         title={isWorkOrderCancellation ? 'Cancel work order?' : 'Delete job?'}
@@ -968,7 +1136,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
               type="button"
               disabled={isDeleting}
               onClick={() => setPendingDeleteJob(null)}
-              className="flex-1 min-h-[48px] px-4 rounded-[9px] bg-[#F2EFE9] hover:bg-[#E9E4DB] text-[#1F1E1B] font-medium text-base transition-colors duration-150"
+              className="flex-1 min-h-[52px] px-4 rounded-[10px] border border-[#92897f] bg-white hover:bg-[#f4f0e9] text-[#141211] font-semibold text-base"
             >
               {isDeleteBlockedByProgress ? 'Close' : 'Keep job'}
             </button>
@@ -977,7 +1145,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 type="button"
                 disabled={isDeleting}
                 onClick={() => void handleConfirmDelete()}
-                className="flex-1 min-h-[48px] px-4 rounded-[9px] bg-[#B83232] hover:bg-[#992828] active:scale-[0.98] text-[#FAF9F6] font-semibold text-base inline-flex items-center justify-center gap-2 disabled:opacity-60 transition-all duration-150"
+                className="flex-1 min-h-[52px] px-4 rounded-[10px] bg-[#E60012] hover:bg-[#b4161e] active:scale-[0.98] text-white font-bold text-base inline-flex items-center justify-center gap-2 disabled:opacity-60 transition-all"
               >
                 {isDeleting && <Loader2 className="w-4 h-4 animate-spin" />}
                 <span>
@@ -992,16 +1160,16 @@ export const Dashboard: React.FC<DashboardProps> = ({
           </div>
         }
       >
-        <div className="space-y-3 text-base text-[#5C5850] leading-relaxed">
+        <div className="space-y-3 text-base text-[#4a443e] leading-relaxed">
           {isDeleteBlockedByProgress ? (
-            <div className="p-4 rounded-[9px] bg-[#FBF4E4] border border-[#EFE0B9] text-[#855800] text-sm font-medium">
+            <div className="p-4 rounded-[12px] bg-[#fff8e6] border border-[#e3c26b] text-[#5c4300] text-sm font-medium">
               This work order is currently marked <strong>In Progress</strong> by a crew member.
               Complete the job with actual chemical usage before removing it.
             </div>
           ) : isWorkOrderCancellation ? (
             <p>
               Canceling this work order removes it from the active pipeline and{' '}
-              <strong className="text-[#1F1E1B]">
+              <strong className="text-[#141211]">
                 returns its committed foam sets and warehouse supplies to stock
               </strong>
               .

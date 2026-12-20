@@ -327,7 +327,7 @@ export const EstimateWizard: React.FC<EstimateWizardProps> = ({
   // Resume unfinished draft modal screen (Section 11)
   if (resumePromptDraft) {
     return (
-      <div className="min-h-[100dvh] bg-[#FAF9F6] text-[#1F1E1B] flex flex-col">
+      <div className="min-h-[100dvh] bg-[#f4f0e9] text-[#141211] flex flex-col">
         <EstimateHeader
           isEditingExisting={false}
           saveNotice="saved_device"
@@ -336,27 +336,27 @@ export const EstimateWizard: React.FC<EstimateWizardProps> = ({
           onLogoClick={onExit}
         />
 
-        <main className="flex-1 flex items-center justify-center px-4 sm:px-6 py-10">
-          <div className="w-full max-w-md space-y-6">
-            <div className="space-y-1.5 border-b border-[#E5E0D6] pb-5">
-              <p className="text-xs font-semibold text-[#855800]">Unfinished estimate</p>
-              <h1 className="text-2xl font-bold tracking-[-0.025em] text-[#1F1E1B]">
+        <main className="flex-1 flex items-center justify-center p-4 sm:p-6">
+          <div className="w-full max-w-md bg-white rounded-[16px] border border-[#dfd9d0] p-6 space-y-5">
+            <div className="space-y-1">
+              <p className="text-sm font-bold text-[#a81a20]">Unfinished estimate</p>
+              <h1 className="text-2xl font-bold tracking-[-0.02em] text-[#141211]">
                 {resumePromptDraft.customer?.name?.trim() || 'Untitled estimate'}
               </h1>
-              <p className="text-sm text-[#8E887D]">
+              <p className="text-base text-[#615a53]">
                 {ESTIMATE_STEP_FULL_TITLES[resumePromptDraft.step]} · Last edited{' '}
                 {formatRelativeEditTime(resumePromptDraft.updatedAt)}
               </p>
             </div>
 
-            <div className="space-y-2.5">
+            <div className="space-y-2.5 pt-1">
               <button
                 type="button"
                 onClick={() => {
                   replaceDraft(resumePromptDraft);
                   setResumePromptDraft(null);
                 }}
-                className="w-full min-h-[48px] px-5 rounded-[9px] bg-[#262420] hover:bg-[#3A3731] text-[#FAF9F6] font-semibold text-base active:scale-[0.98] transition-all duration-150"
+                className="w-full min-h-[52px] px-5 rounded-[10px] bg-[#E60012] hover:bg-[#b4161e] text-white font-bold text-base active:scale-[0.98] transition-all"
               >
                 Resume estimate
               </button>
@@ -368,17 +368,17 @@ export const EstimateWizard: React.FC<EstimateWizardProps> = ({
                   replaceDraft(createBlankDraft());
                   setResumePromptDraft(null);
                 }}
-                className="w-full min-h-[48px] px-4 rounded-[9px] bg-[#F2EFE9] border border-[#E5E0D6] text-[#1F1E1B] font-medium text-base hover:bg-[#E9E4DB] transition-colors duration-150"
+                className="w-full min-h-[48px] px-4 rounded-[10px] border border-[#92897f] text-[#141211] font-semibold text-base hover:bg-[#f4f0e9]"
               >
-                Discard &amp; start fresh
+                Discard & start fresh
               </button>
 
               <button
                 type="button"
                 onClick={onExit}
-                className="w-full min-h-[48px] px-4 rounded-[9px] text-[#5C5850] font-medium text-base hover:bg-[#F2EFE9] transition-colors duration-150"
+                className="w-full min-h-[48px] px-4 rounded-[10px] text-[#615a53] font-semibold text-base hover:bg-[#f4f0e9]"
               >
-                Back to operations
+                Back to jobs
               </button>
             </div>
           </div>
@@ -388,7 +388,7 @@ export const EstimateWizard: React.FC<EstimateWizardProps> = ({
   }
 
   return (
-    <div className="min-h-[100dvh] bg-[#FAF9F6] text-[#1F1E1B] flex flex-col">
+    <div className="min-h-[100dvh] bg-[#f4f0e9] text-[#141211] flex flex-col">
       <EstimateHeader
         isEditingExisting={Boolean(draft.editingEstimateId)}
         customerName={draft.customer.name}
@@ -414,13 +414,13 @@ export const EstimateWizard: React.FC<EstimateWizardProps> = ({
 
       {/* Concurrent-edit conflict notice */}
       {conflictingServerRecord && (
-        <div className="bg-[#FBF4E4] border-b border-[#EFE0B9]">
-          <div className="w-full px-4 sm:px-6 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-start gap-2.5 text-sm text-[#855800]">
-              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[#855800]" />
+        <div className="bg-[#fff8e6] border-b border-[#e3c26b]">
+          <div className="max-w-6xl mx-auto px-4 sm:px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5 text-sm text-[#5c4300]">
+              <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5 text-[#a17200]" />
               <div>
-                <p className="font-semibold">This job changed on another device</p>
-                <p className="text-[#855800]/85 tabular-nums">
+                <p className="font-bold">This job changed on another device</p>
+                <p>
                   Latest cloud version: {conflictingServerRecord.status} ·{' '}
                   {formatMoney(conflictingServerRecord.totalValue)}. Your local edits are safe.
                 </p>
@@ -430,7 +430,7 @@ export const EstimateWizard: React.FC<EstimateWizardProps> = ({
               <button
                 type="button"
                 onClick={() => reloadFromServerRecord(conflictingServerRecord)}
-                className="min-h-[44px] px-3.5 rounded-[9px] bg-[#262420] hover:bg-[#3A3731] text-[#FAF9F6] text-sm font-semibold inline-flex items-center gap-1.5"
+                className="min-h-[44px] px-3.5 rounded-[10px] bg-[#111113] text-white text-sm font-bold inline-flex items-center gap-1.5"
               >
                 <RefreshCw className="w-4 h-4" />
                 Reload latest
@@ -439,7 +439,7 @@ export const EstimateWizard: React.FC<EstimateWizardProps> = ({
                 <button
                   type="button"
                   onClick={saveAsNewDraftFromConflict}
-                  className="min-h-[44px] px-3.5 rounded-[9px] bg-[#FAF9F6] border border-[#EFE0B9] text-[#855800] text-sm font-medium"
+                  className="min-h-[44px] px-3.5 rounded-[10px] bg-white border border-[#cfa94e] text-[#141211] text-sm font-bold"
                 >
                   Save as new draft
                 </button>
@@ -449,10 +449,10 @@ export const EstimateWizard: React.FC<EstimateWizardProps> = ({
         </div>
       )}
 
-      {/* Architectural split: Alabaster canvas left + full-height docked oat right rail on desktop */}
-      <div className="flex-1 flex flex-col lg:flex-row min-h-0">
-        <div className="flex-1 flex flex-col min-w-0">
-          <main className="flex-1 w-full max-w-2xl mx-auto px-4 sm:px-6 py-7 pb-10">
+      {/* Main work area: single-column guided on mobile, productive 2-column with live summary on desktop >= 900px */}
+      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-5 py-5 pb-8">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div className="lg:col-span-8 max-w-2xl w-full mx-auto lg:mx-0">
             {draft.step === 'customer' && (
               <CustomerStep
                 customers={companyState.customers}
@@ -567,97 +567,88 @@ export const EstimateWizard: React.FC<EstimateWizardProps> = ({
                 onRetryPdf={() => void handleRetryPdf()}
               />
             )}
-          </main>
-
-          <EstimateActionBar
-            step={draft.step}
-            pricing={pricing}
-            backLabel={backLabel}
-            primaryLabel={primaryLabel}
-            primaryLoading={isSaving}
-            onBack={nav.goBack}
-            onPrimary={handlePrimaryAction}
-            onOpenBreakdown={() => setActiveSheet('breakdown')}
-          />
-        </div>
-
-        {/* Full-height docked #F2EFE9 desktop live-estimate rail separated by 1px vertical hairline */}
-        <aside className="hidden lg:block lg:w-[340px] xl:w-[380px] shrink-0 bg-[#F2EFE9] border-l border-[#E5E0D6]">
-          <div className="sticky top-[104px] p-6 space-y-6">
-            <div className="space-y-1">
-              <span className="block text-xs font-medium text-[#8E887D]">
-                {draft.step === 'review' ? 'Quote total' : 'Live estimate'}
-              </span>
-              <div className="text-3xl font-bold tracking-[-0.03em] tabular-nums text-[#1F1E1B]">
-                {pricing.hasCoverage ? formatMoney(pricing.finalCustomerTotal) : '—'}
-              </div>
-              {pricing.hasManualOverrides && (
-                <span className="block text-xs text-[#855800]">Includes line adjustments</span>
-              )}
-            </div>
-
-            <div className="border-t border-[#E5E0D6] divide-y divide-[#E5E0D6] text-sm tabular-nums">
-              <div className="py-2.5 flex items-baseline justify-between gap-3">
-                <span className="text-[#5C5850]">Wall coverage</span>
-                <span className="font-medium text-[#1F1E1B]">
-                  {Math.round(pricing.results.totalWallArea).toLocaleString()} ft²
-                </span>
-              </div>
-              <div className="py-2.5 flex items-baseline justify-between gap-3">
-                <span className="text-[#5C5850]">Roof coverage</span>
-                <span className="font-medium text-[#1F1E1B]">
-                  {Math.round(pricing.results.totalRoofArea).toLocaleString()} ft²
-                </span>
-              </div>
-              {pricing.results.closedCellSets > 0 && (
-                <div className="py-2.5 flex items-baseline justify-between gap-3">
-                  <span className="text-[#5C5850]">Closed cell</span>
-                  <span className="font-medium text-[#1F1E1B]">
-                    {pricing.results.closedCellSets.toFixed(2)} sets
-                  </span>
-                </div>
-              )}
-              {pricing.results.openCellSets > 0 && (
-                <div className="py-2.5 flex items-baseline justify-between gap-3">
-                  <span className="text-[#5C5850]">Open cell</span>
-                  <span className="font-medium text-[#1F1E1B]">
-                    {pricing.results.openCellSets.toFixed(2)} sets
-                  </span>
-                </div>
-              )}
-            </div>
-
-            {pricing.hasCoverage && (
-              <div className="border-t border-[#E5E0D6] divide-y divide-[#E5E0D6] text-sm tabular-nums">
-                <div className="py-2.5 flex items-baseline justify-between gap-3">
-                  <span className="text-[#5C5850]">Internal cost</span>
-                  <span className="font-medium text-[#1F1E1B]">
-                    {formatMoney(pricing.internalCost)}
-                  </span>
-                </div>
-                <div className="py-2.5 flex items-baseline justify-between gap-3">
-                  <span className="text-[#5C5850]">Est. profit</span>
-                  <span
-                    className={`font-semibold ${
-                      pricing.estimatedProfit >= 0 ? 'text-[#226640]' : 'text-[#B83232]'
-                    }`}
-                  >
-                    {formatMoney(pricing.estimatedProfit)} ({pricing.estimatedMargin.toFixed(0)}%)
-                  </span>
-                </div>
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setActiveSheet('breakdown')}
-              className="w-full min-h-[44px] rounded-[9px] bg-[#FAF9F6] border border-[#E5E0D6] hover:bg-[#E9E4DB] text-sm font-medium text-[#1F1E1B] transition-colors duration-150"
-            >
-              Full breakdown
-            </button>
           </div>
-        </aside>
-      </div>
+
+          {/* Desktop live estimate sidebar (>= 900px / lg) using exact same authoritative pricing */}
+          <aside className="hidden lg:block lg:col-span-4 sticky top-[120px] space-y-4">
+            <div className="bg-[#111113] text-white rounded-[16px] p-5 space-y-4">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-sm font-semibold text-[#cfc7bc]">
+                  {draft.step === 'review' ? 'Quote total' : 'Live estimate'}
+                </span>
+                <span className="text-3xl font-bold tracking-[-0.03em] tabular-nums text-[#D4AF37]">
+                  {pricing.hasCoverage ? formatMoney(pricing.finalCustomerTotal) : '—'}
+                </span>
+              </div>
+
+              <div className="pt-3 border-t border-white/10 space-y-2 text-sm tabular-nums">
+                <div className="flex justify-between">
+                  <span className="text-[#cfc7bc]">Wall coverage</span>
+                  <span className="font-semibold">
+                    {Math.round(pricing.results.totalWallArea).toLocaleString()} ft²
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#cfc7bc]">Roof coverage</span>
+                  <span className="font-semibold">
+                    {Math.round(pricing.results.totalRoofArea).toLocaleString()} ft²
+                  </span>
+                </div>
+                {pricing.results.closedCellSets > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-[#cfc7bc]">Closed cell</span>
+                    <span className="font-semibold">
+                      {pricing.results.closedCellSets.toFixed(2)} sets
+                    </span>
+                  </div>
+                )}
+                {pricing.results.openCellSets > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-[#cfc7bc]">Open cell</span>
+                    <span className="font-semibold">
+                      {pricing.results.openCellSets.toFixed(2)} sets
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {pricing.hasCoverage && (
+                <div className="pt-3 border-t border-white/10 space-y-1.5 text-sm tabular-nums">
+                  <div className="flex justify-between">
+                    <span className="text-[#cfc7bc]">Internal cost</span>
+                    <span>{formatMoney(pricing.internalCost)}</span>
+                  </div>
+                  <div className="flex justify-between font-bold">
+                    <span className="text-[#cfc7bc]">Est. profit</span>
+                    <span className={pricing.estimatedProfit >= 0 ? 'text-[#6ee7b7]' : 'text-[#fca5a5]'}>
+                      {formatMoney(pricing.estimatedProfit)} ({pricing.estimatedMargin.toFixed(0)}%)
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setActiveSheet('breakdown')}
+                className="w-full min-h-[48px] rounded-[10px] bg-white/10 hover:bg-white/15 text-sm font-bold text-white transition-colors"
+              >
+                Full breakdown
+              </button>
+            </div>
+          </aside>
+        </div>
+      </main>
+
+      <EstimateActionBar
+        step={draft.step}
+        pricing={pricing}
+        backLabel={backLabel}
+        primaryLabel={primaryLabel}
+        primaryLoading={isSaving}
+        onBack={nav.goBack}
+        onPrimary={handlePrimaryAction}
+        onOpenBreakdown={() => setActiveSheet('breakdown')}
+      />
 
       {/* Contextual Bottom Sheets */}
       <CustomerSheet
@@ -862,16 +853,16 @@ export const EstimateWizard: React.FC<EstimateWizardProps> = ({
           setConfirmDiscardMenu(false);
         }}
       >
-        <div className="divide-y divide-[#E5E0D6] border-t border-b border-[#E5E0D6]">
+        <div className="space-y-2">
           <button
             type="button"
             onClick={() => {
               flushLocalDraft();
               setActiveSheet(null);
             }}
-            className="w-full min-h-[52px] px-2 text-left font-medium text-[16px] text-[#1F1E1B] hover:bg-[#F2EFE9] active:bg-[#EBE6DD] flex items-center gap-3 rounded-none transition-colors duration-150"
+            className="w-full min-h-[52px] px-4 rounded-[12px] border border-[#dfd9d0] text-left font-semibold text-base text-[#141211] hover:bg-[#f4f0e9] flex items-center gap-3"
           >
-            <FileText className="w-5 h-5 text-[#5C5850]" />
+            <FileText className="w-5 h-5 text-[#615a53]" />
             <span>Save draft on this device</span>
           </button>
 
@@ -882,7 +873,7 @@ export const EstimateWizard: React.FC<EstimateWizardProps> = ({
               setActiveSheet(null);
               onExit();
             }}
-            className="w-full min-h-[52px] px-2 text-left font-medium text-[16px] text-[#1F1E1B] hover:bg-[#F2EFE9] active:bg-[#EBE6DD] flex items-center rounded-none transition-colors duration-150"
+            className="w-full min-h-[52px] px-4 rounded-[12px] border border-[#dfd9d0] text-left font-semibold text-base text-[#141211] hover:bg-[#f4f0e9]"
           >
             Leave & keep draft for later
           </button>
@@ -891,21 +882,21 @@ export const EstimateWizard: React.FC<EstimateWizardProps> = ({
             <button
               type="button"
               onClick={() => setConfirmDiscardMenu(true)}
-              className="w-full min-h-[52px] px-2 text-left font-medium text-[16px] text-[#B83232] hover:bg-[#B83232]/10 active:bg-[#B83232]/15 flex items-center gap-3 rounded-none transition-colors duration-150"
+              className="w-full min-h-[52px] px-4 rounded-[12px] border border-[#f0c7c9] text-left font-semibold text-base text-[#a81a20] hover:bg-[#fdf3f3] flex items-center gap-3"
             >
               <Trash2 className="w-5 h-5" />
               <span>Discard unfinished changes</span>
             </button>
           ) : (
-            <div className="py-4 px-2 space-y-3 bg-[#FBF4E4]/60">
-              <p className="text-[15px] leading-relaxed font-medium text-[#855800]">
+            <div className="p-4 rounded-[12px] bg-[#fdf3f3] border border-[#f0c7c9] space-y-3">
+              <p className="text-sm font-semibold text-[#8b141a]">
                 Discard this draft? Unsaved entries on this device will be permanently cleared.
               </p>
-              <div className="flex gap-2.5">
+              <div className="flex gap-2">
                 <button
                   type="button"
                   onClick={() => setConfirmDiscardMenu(false)}
-                  className="flex-1 min-h-[48px] rounded-[10px] bg-[#F2EFE9] border border-[#E5E0D6] font-medium text-[15px] text-[#1F1E1B] hover:bg-[#E9E4DB] active:scale-[0.98] transition-all duration-150"
+                  className="flex-1 min-h-[48px] rounded-[10px] bg-white border border-[#dfd9d0] font-semibold text-sm text-[#141211]"
                 >
                   Keep editing
                 </button>
@@ -917,7 +908,7 @@ export const EstimateWizard: React.FC<EstimateWizardProps> = ({
                     setActiveSheet(null);
                     onExit();
                   }}
-                  className="flex-1 min-h-[48px] rounded-[10px] bg-[#B83232] font-semibold text-[15px] text-[#FAF9F6] hover:bg-[#992828] active:scale-[0.98] transition-all duration-150"
+                  className="flex-1 min-h-[48px] rounded-[10px] bg-[#E60012] font-bold text-sm text-white"
                 >
                   Discard
                 </button>

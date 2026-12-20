@@ -24,53 +24,50 @@ export const EstimateLiveSummary: React.FC<EstimateLiveSummaryProps> = ({
       <button
         type="button"
         onClick={onOpenBreakdown}
-        className="w-full min-h-[44px] px-1 py-1 flex items-center justify-between gap-3 text-left text-[#1F1E1B] hover:bg-[#F2EFE9]/70 rounded-[8px] transition-colors duration-150"
+        className="w-full min-h-[48px] px-1 py-1.5 flex items-center justify-between gap-3 text-left text-white hover:bg-white/5 rounded-[10px] transition-colors"
       >
         <div className="flex items-center gap-4 min-w-0 text-sm tabular-nums">
           {hasCoverage ? (
             <>
               {wallArea > 0 && (
                 <span>
-                  <span className="text-[#8E887D]">Walls </span>
-                  <strong className="font-semibold text-[#1F1E1B]">
-                    {wallArea.toLocaleString()} ft²
-                  </strong>
+                  <span className="text-[#cfc7bc]">Walls </span>
+                  <strong className="font-bold text-white">{wallArea.toLocaleString()} ft²</strong>
                 </span>
               )}
               {roofArea > 0 && (
                 <span>
-                  <span className="text-[#8E887D]">Roof </span>
-                  <strong className="font-semibold text-[#1F1E1B]">
-                    {roofArea.toLocaleString()} ft²
-                  </strong>
+                  <span className="text-[#cfc7bc]">Roof </span>
+                  <strong className="font-bold text-white">{roofArea.toLocaleString()} ft²</strong>
                 </span>
               )}
             </>
           ) : (
-            <span className="text-[#8E887D]">Enter measurements to see coverage</span>
+            <span className="text-[#cfc7bc]">Enter measurements to see coverage</span>
           )}
         </div>
-        <span className="text-xs font-semibold text-[#5C5850] shrink-0">Breakdown</span>
+        <span className="text-xs font-semibold text-[#D4AF37] shrink-0">Breakdown</span>
       </button>
     );
   }
 
+  // Pricing and Review steps show authoritative estimate total in Metallic Gold
   const hasCoverage = pricing.hasCoverage;
 
   return (
     <button
       type="button"
       onClick={onOpenBreakdown}
-      className="w-full min-h-[44px] px-1 py-1 flex items-center justify-between gap-3 text-left text-[#1F1E1B] hover:bg-[#F2EFE9]/70 rounded-[8px] transition-colors duration-150"
+      className="w-full min-h-[48px] px-1 py-1 flex items-center justify-between gap-3 text-left text-white hover:bg-white/5 rounded-[10px] transition-colors"
     >
       <div className="min-w-0">
-        <span className="block text-xs font-medium text-[#5C5850]">
-          {step === 'review' ? 'Quote total' : 'Live estimate'}
+        <span className="block text-xs font-semibold text-[#cfc7bc]">
+          {step === 'review' ? 'Total' : 'Estimate'}
           {pricing.hasManualOverrides ? ' · Adjusted' : ''}
         </span>
-        <span className="block text-xs text-[#8E887D]">Tap for breakdown</span>
+        <span className="block text-xs text-[#a9a299]">Tap for cost breakdown</span>
       </div>
-      <span className="text-xl font-bold tracking-[-0.02em] tabular-nums text-[#1F1E1B] shrink-0">
+      <span className="text-2xl font-bold tracking-[-0.02em] tabular-nums text-[#D4AF37] shrink-0">
         {hasCoverage ? formatMoney(pricing.finalCustomerTotal) : '—'}
       </span>
     </button>

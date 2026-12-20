@@ -1,19 +1,8 @@
 import { ArrowUpRight, Phone } from 'lucide-react';
 
 export function BrandLogo() {
-  return (
-    <span className="brand-logo" aria-label="RFE Foam Equipment">
-      <span className="brand-logo-frame">
-        <img
-          className="brand-logo-img"
-          src="/assets/aistudio/Screenshot_2026-11-18_075013_061eabe2.png"
-          width={277}
-          height={91}
-          alt="RFE Foam Equipment"
-        />
-      </span>
-    </span>
-  );
+  return <img className="brand-logo" src="/assets/rfe-logo.png" width={316} height={101}
+    alt="RFE Foam Equipment. Innovative Equipment Solutions." />;
 }
 
 export function ShopHeader() {
