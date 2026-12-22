@@ -3,9 +3,11 @@ import {
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
+  ChevronRight,
   Clock,
   FileDown,
   Loader2,
+  MoreHorizontal,
   Plus,
   RefreshCw,
   Search,
@@ -63,6 +65,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const [pipelineFilter, setPipelineFilter] = useState<PipelineFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [pendingDeleteJob, setPendingDeleteJob] = useState<EstimateRecord | null>(null);
+  const [activeJobActions, setActiveJobActions] = useState<EstimateRecord | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [downloadingInvoiceId, setDownloadingInvoiceId] = useState<string | null>(null);
 
@@ -194,6 +197,23 @@ export const Dashboard: React.FC<DashboardProps> = ({
         <button type="button" onClick={onSync} disabled={isSyncing} aria-label="Refresh dashboard data"><RefreshCw size={18} /></button>
         <button type="button" className="primary" onClick={onNewEstimate}><Plus size={17} /> New estimate</button>
       </header>
+      {activeTab === 'overview' && <section className="dash-foam" aria-labelledby="dash-foam-heading">
+        <div className="dash-foam-heading">
+          <h2 id="dash-foam-heading">Foam on hand</h2>
+          <button type="button" onClick={onGoToWarehouse}>Stock details <ArrowRight size={15} /></button>
+        </div>
+        <div className="dash-foam-values">
+          {[inventory.openCell, inventory.closedCell].map((chem) => (
+            <div className="dash-foam-value" key={chem.key}>
+              <span>{chem.label}</span>
+              <strong className={chem.onHand < 0 ? 'is-short' : undefined}>{formatSets(chem.onHand)} <small>sets</small></strong>
+              <span className="dash-foam-secondary">
+                {chem.draftDemand > 0 ? `${formatSets(chem.draftDemand)} sets in draft estimates` : chem.statusLabel}
+              </span>
+            </div>
+          ))}
+        </div>
+      </section>}
       <nav aria-label="Dashboard sections" className="dash-nav">
         {([['overview', 'Jobs'], ['stock', 'Stock'], ['financials', 'Financials']] as const).map(([key, label]) => (
           <button key={key} aria-current={activeTab === key ? 'page' : undefined} onClick={() => { setActiveTab(key); setPage(0); }}>{label}</button>
@@ -206,6 +226,23 @@ export const Dashboard: React.FC<DashboardProps> = ({
         {alerts.map(alert => <button key={alert.id} className="dash-alert-row" onClick={() => handleAlertAction(alert.action)}>
           <strong>{alert.title}</strong><span>{alert.detail}</span><b>{alert.actionLabel}</b>
         </button>)}
+      </BottomSheet>
+      <BottomSheet
+        open={Boolean(activeJobActions)}
+        title="Job actions"
+        subtitle={activeJobActions?.customer?.name || undefined}
+        onClose={() => setActiveJobActions(null)}
+      >
+        <button
+          type="button"
+          className="dash-job-action"
+          onClick={() => {
+            if (activeJobActions) setPendingDeleteJob(activeJobActions);
+            setActiveJobActions(null);
+          }}
+        >
+          Delete or cancel job
+        </button>
       </BottomSheet>
       {activeTab === 'stock' && <section className="dash-stock">
         <h2>Chemical stock</h2>
@@ -228,12 +265,12 @@ export const Dashboard: React.FC<DashboardProps> = ({
             className="space-y-4 scroll-mt-20"
           >
             {/* Pipeline Title & Active Value */}
-            <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1">
+            <div className="dash-pipeline-heading flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1">
               <h2
                 id="pipeline-heading"
                 className="text-xl font-bold tracking-[-0.02em] text-[#141211]"
               >
-                Jobs
+                Current jobs
               </h2>
               <p className="text-sm text-[#615a53] tabular-nums">
                 Active value:{' '}
@@ -245,9 +282,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
             </div>
 
             {/* Stage Filter Strip + Live Search Bar */}
-            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="dash-filter-row flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
               <select aria-label="Filter jobs by stage" value={pipelineFilter} onChange={e => {setPipelineFilter(e.target.value as PipelineFilter); setPage(0);}}>
-                {pipeline.buckets.map(bucket => <option value={bucket.id} key={bucket.id}>{bucket.label} ({bucket.count})</option>)}
+                {pipeline.buckets.map(bucket => <option value={bucket.id} key={bucket.id}>{bucket.id === 'all' ? 'Active' : bucket.label} ({bucket.count})</option>)}
               </select>
               <div className="relative w-full lg:w-80 shrink-0">
                 <Search
@@ -469,7 +506,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                             <button
                               type="button"
                               onClick={() => onEditEstimate(est)}
-                              className="flex-1 min-w-0 min-h-[72px] px-4 py-3 text-left active:bg-[#ebe4d9] transition-colors space-y-1"
+                              className="relative flex-1 min-w-0 min-h-[72px] pl-3 pr-7 py-3 text-left active:bg-[#ebe4d9] transition-colors space-y-1"
                             >
                               <div className="flex items-baseline justify-between gap-3">
                                 <span className="text-base font-bold text-[#141211] truncate">
@@ -491,6 +528,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                                     : formatShortDate(est.date)}
                                 </span>
                               </div>
+                              <ChevronRight className="absolute right-1 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8a8177]" aria-hidden="true" />
                             </button>
 
                             <div className="flex items-center gap-0.5 pr-2 shrink-0 border-l border-[#f0ebe3]">
@@ -511,11 +549,11 @@ export const Dashboard: React.FC<DashboardProps> = ({
                               )}
                               <button
                                 type="button"
-                                aria-label={`Delete or cancel ${est.customer?.name || 'job'}`}
-                                onClick={() => setPendingDeleteJob(est)}
-                                className="min-w-[44px] min-h-[44px] rounded-[8px] text-[#615a53] hover:text-[#a81a20] hover:bg-[#fdf3f3] inline-flex items-center justify-center"
+                                aria-label={`More actions for ${est.customer?.name || 'job'}`}
+                                onClick={() => setActiveJobActions(est)}
+                                className="min-w-[44px] min-h-[44px] text-[#8a8177] inline-flex items-center justify-center"
                               >
-                                <Trash2 className="w-4 h-4" />
+                                <MoreHorizontal className="w-5 h-5" />
                               </button>
                             </div>
                           </div>
