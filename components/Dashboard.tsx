@@ -5,17 +5,11 @@ import {
   CheckCircle2,
   Clock,
   FileDown,
-  HardHat,
   Loader2,
-  Package,
   Plus,
-  Receipt,
   RefreshCw,
   Search,
-  ShoppingCart,
   Trash2,
-  TrendingUp,
-  Warehouse,
   X,
 } from 'lucide-react';
 import { CalculatorState, EstimateRecord } from '../types';
@@ -65,16 +59,20 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onSync,
   syncStatus = 'idle',
 }) => {
-  const [activeTab, setActiveTab] = useState<'overview' | 'financials'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'stock' | 'financials'>('overview');
   const [pipelineFilter, setPipelineFilter] = useState<PipelineFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [pendingDeleteJob, setPendingDeleteJob] = useState<EstimateRecord | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [downloadingInvoiceId, setDownloadingInvoiceId] = useState<string | null>(null);
 
+  const [alertsOpen, setAlertsOpen] = useState(false);
+  const [page, setPage] = useState(0);
+  const pageSize = 6;
   const pipelineSectionRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
+    setPage(0);
     if (initialFilter === 'work_orders') setPipelineFilter('work_orders');
     else if (initialFilter === 'invoices') setPipelineFilter('invoices');
     else setPipelineFilter('all');
@@ -95,6 +93,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
   );
   const financials = useMemo(() => computeFinancialOverview(state), [state]);
 
+  const rowCount = activeTab === 'financials' ? financials.rows.length : filteredJobs.length;
+  const pageCount = Math.max(1, Math.ceil(rowCount / pageSize));
+  const currentPage = Math.min(page, pageCount - 1);
+  const pageStart = currentPage * pageSize;
   const filteredValueTotal = useMemo(
     () => filteredJobs.reduce((sum, job) => sum + (Number(job.totalValue) || 0), 0),
     [filteredJobs]
@@ -118,6 +120,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
   };
 
   const handleAlertAction = (action: AlertActionType) => {
+    setAlertsOpen(false);
+    setPage(0);
     if (action === 'restock') {
       handleOpenRestock();
       return;
@@ -185,363 +189,39 @@ export const Dashboard: React.FC<DashboardProps> = ({
   return (
     <div className="dashboard-root space-y-6">
       {/* Top Workspace Header */}
-      <header className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between lg:justify-start lg:gap-6">
-          <div className="flex items-center justify-between gap-3">
-            <h1 className="flex items-center gap-3 text-[28px] sm:text-[34px] font-bold tracking-[-0.03em] leading-[1.1] text-[#141211]">
-              <span
-                aria-hidden="true"
-                className="inline-block w-[5px] h-[1.05em] -skew-x-12 bg-[#E60012] shrink-0"
-              />
-              <span>Dashboard</span>
-            </h1>
-
-            {/* Mobile compact refresh button aligned opposite title */}
-            <button
-              type="button"
-              onClick={onSync}
-              disabled={isSyncing}
-              aria-label="Refresh dashboard data"
-              className="sm:hidden min-h-[48px] min-w-[48px] px-3 rounded-[10px] border border-[#dfd9d0] bg-white text-[#141211] hover:bg-[#ebe4d9] active:scale-[0.98] inline-flex items-center justify-center gap-1.5 text-sm font-semibold transition-all"
-            >
-              <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} />
-              <span>Sync</span>
-            </button>
-          </div>
-
-          {/* Primary / Secondary View Switch: Operations | Profit & loss */}
-          <div
-            role="tablist"
-            aria-label="Dashboard sections"
-            className="grid grid-cols-2 sm:inline-grid p-1 rounded-[12px] bg-[#ebe4d9] border border-[#dfd9d0] shrink-0"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'overview'}
-              onClick={() => setActiveTab('overview')}
-              className={`min-h-[44px] px-4 rounded-[9px] text-sm font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap transition-all ${
-                activeTab === 'overview'
-                  ? 'bg-[#111113] text-white'
-                  : 'text-[#615a53] hover:text-[#141211]'
-              }`}
-            >
-              <HardHat className="w-4 h-4 shrink-0" />
-              <span>Operations</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'financials'}
-              onClick={() => setActiveTab('financials')}
-              className={`min-h-[44px] px-4 rounded-[9px] text-sm font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap transition-all ${
-                activeTab === 'financials'
-                  ? 'bg-[#111113] text-white'
-                  : 'text-[#615a53] hover:text-[#141211]'
-              }`}
-            >
-              <TrendingUp className="w-4 h-4 shrink-0" />
-              <span>Profit &amp; loss</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Right Actions: Refresh (desktop/tablet) + Primary CTA */}
-        <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={onSync}
-            disabled={isSyncing}
-            className="hidden sm:inline-flex min-h-[48px] px-4 rounded-[10px] border border-[#cfc7bc] bg-white text-[#141211] hover:bg-[#ebe4d9] active:scale-[0.98] items-center justify-center gap-2 text-sm font-semibold whitespace-nowrap transition-all"
-          >
-            <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} />
-            <span>{isSyncing ? 'Syncing…' : 'Refresh'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onNewEstimate}
-            className="w-full sm:w-auto min-h-[52px] px-5 rounded-[10px] bg-[#E60012] hover:bg-[#b4161e] active:scale-[0.98] text-white font-bold text-base inline-flex items-center justify-center gap-2 whitespace-nowrap transition-all"
-          >
-            <Plus className="w-5 h-5 shrink-0" />
-            <span>New estimate</span>
-          </button>
-        </div>
+      <header className="dash-head">
+        <h1>Dashboard</h1>
+        <button type="button" onClick={onSync} disabled={isSyncing} aria-label="Refresh dashboard data"><RefreshCw size={18} /></button>
+        <button type="button" className="primary" onClick={onNewEstimate}><Plus size={17} /> New estimate</button>
       </header>
-
-      {/* =================================================================== */}
-      {/* TAB 1: OPERATIONS (Alerts -> Chemical & Supply Health -> Pipeline)  */}
-      {/* =================================================================== */}
-      {activeTab === 'overview' && (
-        <div className="space-y-6">
-          {/* 1. CONDITIONAL ACTION ALERTS STRIP */}
-          {alerts.length > 0 && (
-            <section aria-labelledby="alerts-heading">
-              <div className="bg-white rounded-[16px] border border-[#dfd9d0] overflow-hidden">
-                <div className="px-4 sm:px-5 py-3 border-b border-[#dfd9d0] bg-[#faf8f5] flex items-center justify-between gap-3">
-                  <h2
-                    id="alerts-heading"
-                    className="text-sm font-bold text-[#141211] tracking-[-0.01em]"
-                  >
-                    Needs attention
-                  </h2>
-                  <span className="text-sm font-semibold text-[#615a53] tabular-nums">
-                    {alerts.length} {alerts.length === 1 ? 'item' : 'items'}
-                  </span>
-                </div>
-
-                <div className="divide-y divide-[#dfd9d0]">
-                  {alerts.map((alert) => {
-                    const iconColor =
-                      alert.severity === 'critical'
-                        ? 'text-[#a81a20]'
-                        : alert.severity === 'warning'
-                        ? 'text-[#a17200]'
-                        : 'text-[#141211]';
-
-                    const Icon =
-                      alert.action === 'restock'
-                        ? AlertTriangle
-                        : alert.action === 'warehouse'
-                        ? Package
-                        : alert.action === 'filter_review'
-                        ? CheckCircle2
-                        : Receipt;
-
-                    return (
-                      <button
-                        key={alert.id}
-                        type="button"
-                        onClick={() => handleAlertAction(alert.action)}
-                        className="w-full min-h-[56px] px-4 sm:px-5 py-3 flex items-center justify-between gap-4 text-left hover:bg-[#f4f0e9]/70 active:bg-[#ebe4d9] transition-colors"
-                      >
-                        <div className="flex items-start gap-3 min-w-0">
-                          <Icon className={`w-5 h-5 mt-0.5 shrink-0 ${iconColor}`} />
-                          <div className="min-w-0">
-                            <div className="text-[15px] sm:text-base font-bold text-[#141211] leading-snug">
-                              {alert.title}
-                            </div>
-                            <div className="text-sm text-[#615a53] truncate mt-0.5">
-                              {alert.detail}
-                            </div>
-                          </div>
-                        </div>
-
-                        <span
-                          className={`inline-flex items-center gap-1.5 text-sm font-bold shrink-0 whitespace-nowrap ${
-                            alert.severity === 'critical' ? 'text-[#a81a20]' : 'text-[#141211]'
-                          }`}
-                        >
-                          <span>{alert.actionLabel}</span>
-                          <ArrowRight className="w-4 h-4" />
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </section>
-          )}
-
-          {/* 2. INVENTORY & SUPPLY HEALTH BAND (Asymmetric 8 / 4 on Desktop) */}
-          <section
-            aria-label="Inventory and supply health"
-            className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch"
-          >
-            {/* Left (8 cols): Chemical Readiness Anchor Card */}
-            <div className="lg:col-span-8 bg-[#111113] text-white rounded-[16px] p-5 sm:p-6 flex flex-col justify-between gap-5">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <div>
-                  <h2 className="text-lg font-bold text-white tracking-[-0.02em]">
-                    Chemical stock
-                  </h2>
-                  <p className="text-sm text-[#cfc7bc] mt-0.5">
-                    On hand compared against active draft estimates
-                  </p>
-                </div>
-                <div className="text-sm text-[#cfc7bc] tabular-nums">
-                  Lifetime sprayed:{' '}
-                  <strong className="text-white font-semibold">
-                    {formatSets(inventory.lifetimeTotal, 1)} sets
-                  </strong>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 pt-4 border-t border-white/10">
-                {[inventory.openCell, inventory.closedCell].map((chem) => {
-                  const statusTone =
-                    chem.status === 'shortage'
-                      ? 'text-[#fca5a5]'
-                      : chem.status === 'low'
-                      ? 'text-[#f6c453]'
-                      : 'text-[#6ee7b7]';
-
-                  const barTone =
-                    chem.status === 'shortage'
-                      ? 'bg-[#E60012]'
-                      : chem.status === 'low'
-                      ? 'bg-[#D4AF37]'
-                      : 'bg-[#34d399]';
-
-                  const valueTone =
-                    chem.status === 'shortage' ? 'text-[#fca5a5]' : 'text-[#D4AF37]';
-
-                  return (
-                    <div key={chem.key} className="space-y-2.5">
-                      <div className="flex items-baseline justify-between gap-3">
-                        <span className="text-base font-bold text-white">{chem.label}</span>
-                        <span className={`text-sm font-semibold ${statusTone}`}>
-                          {chem.statusLabel}
-                        </span>
-                      </div>
-
-                      <div className="flex items-baseline justify-between gap-2">
-                        <span
-                          className={`text-3xl font-bold tracking-[-0.03em] tabular-nums ${valueTone}`}
-                        >
-                          {formatSets(chem.onHand)}
-                        </span>
-                        <span className="text-sm text-[#cfc7bc] tabular-nums">sets on hand</span>
-                      </div>
-
-                      <div
-                        className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden"
-                        role="progressbar"
-                        aria-label={`${chem.label} stock coverage`}
-                        aria-valuenow={chem.coveragePercent}
-                        aria-valuemin={0}
-                        aria-valuemax={100}
-                      >
-                        <div
-                          className={`h-full rounded-full transition-all duration-300 ${barTone}`}
-                          style={{ width: `${chem.coveragePercent}%` }}
-                        />
-                      </div>
-
-                      <div className="flex items-center justify-between gap-2 text-sm text-[#cfc7bc] tabular-nums">
-                        <span>Draft demand: {formatSets(chem.draftDemand, 1)} sets</span>
-                        <span>
-                          Net:{' '}
-                          <strong
-                            className={
-                              chem.netAfterDrafts < 0 ? 'text-[#fca5a5]' : 'text-white'
-                            }
-                          >
-                            {chem.netAfterDrafts >= 0 ? '+' : ''}
-                            {formatSets(chem.netAfterDrafts, 1)}
-                          </strong>
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className="pt-4 border-t border-white/10 flex flex-wrap items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={handleOpenRestock}
-                  className="min-h-[48px] px-4 rounded-[10px] bg-[#D4AF37] hover:bg-[#c19d2e] active:scale-[0.98] text-[#141211] font-bold text-sm inline-flex items-center justify-center gap-2 whitespace-nowrap transition-all"
-                >
-                  <ShoppingCart className="w-4 h-4 shrink-0" />
-                  <span>Restock chemicals</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={onGoToWarehouse}
-                  className="min-h-[48px] px-4 rounded-[10px] bg-white/10 hover:bg-white/15 active:scale-[0.98] text-white font-semibold text-sm inline-flex items-center justify-center gap-2 whitespace-nowrap transition-all"
-                >
-                  <Warehouse className="w-4 h-4 shrink-0" />
-                  <span>Manage warehouse</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Right (4 cols): Warehouse Supplies Watchlist */}
-            <div className="lg:col-span-4 bg-white rounded-[16px] border border-[#dfd9d0] p-5 sm:p-6 flex flex-col justify-between gap-4">
-              <div className="space-y-3">
-                <div className="flex items-baseline justify-between gap-2">
-                  <h2 className="text-lg font-bold text-[#141211] tracking-[-0.02em]">
-                    Supplies &amp; prep
-                  </h2>
-                  <span className="text-sm text-[#615a53] tabular-nums">
-                    {inventory.totalSupplyItems} tracked
-                  </span>
-                </div>
-
-                {inventory.totalSupplyItems === 0 ? (
-                  <div className="py-4 space-y-2">
-                    <p className="text-sm text-[#615a53] leading-relaxed">
-                      No prep or job supplies tracked yet. Add poly sheeting, tape, suits, or
-                      nozzles to get low-stock alerts here.
-                    </p>
-                  </div>
-                ) : (
-                  <>
-                    {inventory.lowSupplyCount === 0 && (
-                      <p className="text-sm font-semibold text-[#157347]">
-                        All tracked supplies are stocked.
-                      </p>
-                    )}
-
-                    <ul className="divide-y divide-[#dfd9d0] border-t border-[#dfd9d0]">
-                      {inventory.watchlistSupplies.map((item) => {
-                        const statusColor =
-                          item.status === 'out'
-                            ? 'text-[#a81a20]'
-                            : item.status === 'short_for_drafts' || item.status === 'low'
-                            ? 'text-[#9a5b00]'
-                            : 'text-[#615a53]';
-
-                        return (
-                          <li
-                            key={item.id}
-                            className="py-2.5 flex items-center justify-between gap-3"
-                          >
-                            <div className="min-w-0">
-                              <div className="text-[15px] font-semibold text-[#141211] truncate">
-                                {item.name}
-                              </div>
-                              <div className={`text-xs font-semibold mt-0.5 ${statusColor}`}>
-                                {item.statusLabel}
-                                {item.draftDemand > 0
-                                  ? ` · ${item.draftDemand} needed for drafts`
-                                  : ''}
-                              </div>
-                            </div>
-                            <span className="text-sm font-bold text-[#141211] tabular-nums shrink-0">
-                              {item.onHand} {item.unit}
-                            </span>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </>
-                )}
-              </div>
-
-              <div className="pt-3 border-t border-[#dfd9d0] flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleOpenRestock}
-                  className="flex-1 min-h-[48px] px-3.5 rounded-[10px] border border-[#92897f] bg-white hover:bg-[#f4f0e9] active:scale-[0.98] text-[#141211] text-sm font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-all"
-                >
-                  <ShoppingCart className="w-4 h-4 shrink-0" />
-                  <span>Order stock</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={onGoToWarehouse}
-                  className="min-h-[48px] px-3.5 rounded-[10px] text-[#a81a20] hover:bg-[#fdf3f3] active:scale-[0.98] text-sm font-bold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-all"
-                >
-                  <span>All stock</span>
-                  <ArrowRight className="w-4 h-4 shrink-0" />
-                </button>
-              </div>
-            </div>
-          </section>
-
-          {/* 3. ESTIMATING PIPELINE & ACTIVE JOBS WORKSPACE */}
+      <nav aria-label="Dashboard sections" className="dash-nav">
+        {([['overview', 'Jobs'], ['stock', 'Stock'], ['financials', 'Financials']] as const).map(([key, label]) => (
+          <button key={key} aria-current={activeTab === key ? 'page' : undefined} onClick={() => { setActiveTab(key); setPage(0); }}>{label}</button>
+        ))}
+      </nav>
+      {alerts.length > 0 && <button className="dash-alert" onClick={() => setAlertsOpen(true)}>
+        <AlertTriangle size={16} /> Needs attention ({alerts.length}) <ArrowRight size={16} />
+      </button>}
+      <BottomSheet open={alertsOpen} title="Needs attention" onClose={() => setAlertsOpen(false)}>
+        {alerts.map(alert => <button key={alert.id} className="dash-alert-row" onClick={() => handleAlertAction(alert.action)}>
+          <strong>{alert.title}</strong><span>{alert.detail}</span><b>{alert.actionLabel}</b>
+        </button>)}
+      </BottomSheet>
+      {activeTab === 'stock' && <section className="dash-stock">
+        <h2>Chemical stock</h2>
+        <p>{formatSets(inventory.lifetimeTotal, 1)} sets sprayed to date</p>
+        {[inventory.openCell, inventory.closedCell].map(chem => <div className="dash-line" key={chem.key}>
+          <strong>{chem.label}</strong><b>{formatSets(chem.onHand)} sets</b>
+          <span>{chem.statusLabel} · Draft demand {formatSets(chem.draftDemand)} · Net {formatSets(chem.netAfterDrafts)}</span>
+        </div>)}
+        <h2>Supplies &amp; prep</h2><p>{inventory.totalSupplyItems} tracked</p>
+        {inventory.watchlistSupplies.map(item => <div className="dash-line" key={item.id}>
+          <strong>{item.name}</strong><b>{item.onHand} {item.unit}</b>
+          <span>{item.statusLabel} · Draft demand {item.draftDemand}</span>
+        </div>)}
+        <div className="dash-links"><button onClick={handleOpenRestock}>Order stock</button><button onClick={onGoToWarehouse}>All stock</button></div>
+      </section>}
+      {activeTab === 'overview' && <div>
           <section
             ref={pipelineSectionRef}
             aria-labelledby="pipeline-heading"
@@ -553,7 +233,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 id="pipeline-heading"
                 className="text-xl font-bold tracking-[-0.02em] text-[#141211]"
               >
-                Estimating pipeline
+                Jobs
               </h2>
               <p className="text-sm text-[#615a53] tabular-nums">
                 Active value:{' '}
@@ -566,38 +246,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
             {/* Stage Filter Strip + Live Search Bar */}
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-              <div
-                role="group"
-                aria-label="Filter jobs by stage"
-                className="flex items-center gap-1 p-1 rounded-[12px] bg-[#ebe4d9] border border-[#dfd9d0] overflow-x-auto"
-              >
-                {pipeline.buckets.map((bucket) => {
-                  const active = pipelineFilter === bucket.id;
-                  return (
-                    <button
-                      key={bucket.id}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => setPipelineFilter(bucket.id)}
-                      className={`min-h-[44px] px-3.5 rounded-[9px] text-sm font-bold inline-flex items-center gap-2 whitespace-nowrap shrink-0 transition-all ${
-                        active
-                          ? 'bg-[#111113] text-white'
-                          : 'text-[#615a53] hover:text-[#141211]'
-                      }`}
-                    >
-                      <span>{bucket.label}</span>
-                      <span
-                        className={`text-xs tabular-nums ${
-                          active ? 'text-[#D4AF37]' : 'text-[#615a53]'
-                        }`}
-                      >
-                        {bucket.count}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
+              <select aria-label="Filter jobs by stage" value={pipelineFilter} onChange={e => {setPipelineFilter(e.target.value as PipelineFilter); setPage(0);}}>
+                {pipeline.buckets.map(bucket => <option value={bucket.id} key={bucket.id}>{bucket.label} ({bucket.count})</option>)}
+              </select>
               <div className="relative w-full lg:w-80 shrink-0">
                 <Search
                   aria-hidden="true"
@@ -606,7 +257,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 <input
                   type="search"
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onChange={(e) => { setSearchQuery(e.target.value); setPage(0); }}
                   placeholder="Search customer or #invoice"
                   aria-label="Search jobs by customer name, address, or invoice number"
                   autoComplete="off"
@@ -626,7 +277,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             </div>
 
             {/* Pipeline List Panel */}
-            <div className="bg-white rounded-[16px] border border-[#dfd9d0] overflow-hidden">
+            <div className="dash-ledger">
               {hasActiveFilterOrSearch && (
                 <div className="px-4 sm:px-5 py-2.5 bg-[#faf8f5] border-b border-[#dfd9d0] flex flex-wrap items-center justify-between gap-2 text-sm">
                   <span className="text-[#615a53] tabular-nums">
@@ -731,7 +382,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
                   {/* Unified Responsive Job Rows (No nested interactive elements) */}
                   <ul className="divide-y divide-[#dfd9d0]">
-                    {filteredJobs.map((est) => {
+                    {filteredJobs.slice(pageStart, pageStart + pageSize).map((est) => {
                       const stage = getStagePresentation(est);
                       const foamDemand = formatFoamDemand(est);
                       const locationHint = [est.customer?.city, est.customer?.address]
@@ -876,8 +527,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
               )}
             </div>
           </section>
-        </div>
-      )}
+      </div>}
 
       {/* =================================================================== */}
       {/* TAB 2: PROFIT & LOSS (Unified Warm-Paper / Charcoal Financial View) */}
@@ -885,97 +535,13 @@ export const Dashboard: React.FC<DashboardProps> = ({
       {activeTab === 'financials' && (
         <div className="space-y-6">
           {/* 4-Metric Financial Strip */}
-          <section
-            aria-label="Financial summary"
-            className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"
-          >
-            <div className="bg-[#111113] text-white rounded-[16px] p-5 flex flex-col justify-between gap-2">
-              <span className="text-sm font-semibold text-[#cfc7bc]">Total sold revenue</span>
-              <span className="text-3xl font-bold tracking-[-0.03em] tabular-nums text-[#D4AF37]">
-                {formatCurrency(financials.totalRevenue)}
-              </span>
-              <span className="text-xs text-[#cfc7bc] tabular-nums">
-                {financials.jobCount} {financials.jobCount === 1 ? 'job' : 'jobs'} (sold &amp;
-                paid)
-              </span>
-            </div>
-
-            <div className="bg-white rounded-[16px] border border-[#dfd9d0] p-5 flex flex-col justify-between gap-2">
-              <span className="text-sm font-semibold text-[#615a53]">Est. net profit</span>
-              <span
-                className={`text-3xl font-bold tracking-[-0.03em] tabular-nums ${
-                  financials.netProfit >= 0 ? 'text-[#157347]' : 'text-[#a81a20]'
-                }`}
-              >
-                {formatCurrency(financials.netProfit)}
-              </span>
-              <span className="text-xs text-[#615a53]">Revenue minus total COGS</span>
-            </div>
-
-            <div className="bg-white rounded-[16px] border border-[#dfd9d0] p-5 flex flex-col justify-between gap-2">
-              <span className="text-sm font-semibold text-[#615a53]">Gross margin</span>
-              <span
-                className={`text-3xl font-bold tracking-[-0.03em] tabular-nums ${
-                  financials.marginPercent >= 30
-                    ? 'text-[#157347]'
-                    : financials.marginPercent >= 15
-                    ? 'text-[#9a5b00]'
-                    : 'text-[#a81a20]'
-                }`}
-              >
-                {financials.marginPercent.toFixed(1)}%
-              </span>
-              <span className="text-xs text-[#615a53]">Target benchmark: 40%+</span>
-            </div>
-
-            <div className="bg-white rounded-[16px] border border-[#dfd9d0] p-5 space-y-3">
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="text-sm font-semibold text-[#615a53]">Cost breakdown</span>
-                <span className="text-xs font-semibold text-[#615a53] tabular-nums">
-                  {formatCurrency(financials.totalCOGS)}
-                </span>
-              </div>
-
-              <div className="space-y-2 text-xs font-semibold tabular-nums">
-                <div className="space-y-1">
-                  <div className="flex justify-between text-[#141211]">
-                    <span className="text-[#615a53]">Materials</span>
-                    <span>{formatCurrency(financials.chemCost)}</span>
-                  </div>
-                  <div className="w-full h-1.5 rounded-full bg-[#ebe4d9] overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-[#E60012]"
-                      style={{ width: `${financials.chemSharePercent}%` }}
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <div className="flex justify-between text-[#141211]">
-                    <span className="text-[#615a53]">Labor</span>
-                    <span>{formatCurrency(financials.laborCost)}</span>
-                  </div>
-                  <div className="w-full h-1.5 rounded-full bg-[#ebe4d9] overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-[#111113]"
-                      style={{ width: `${financials.laborSharePercent}%` }}
-                    />
-                  </div>
-                </div>
-
-                {financials.otherCost > 0 && (
-                  <div className="flex justify-between text-[#615a53] pt-0.5">
-                    <span>Trip &amp; misc fees</span>
-                    <span className="text-[#141211]">{formatCurrency(financials.otherCost)}</span>
-                  </div>
-                )}
-              </div>
-            </div>
+          <section className="dash-finance" aria-label="Financial summary">
+            <h2>Financial summary</h2>
+            <dl>{[['Revenue', formatCurrency(financials.totalRevenue)], ['Net profit', formatCurrency(financials.netProfit)], ['Margin', financials.marginPercent.toFixed(1)+'%'], ['Total costs', formatCurrency(financials.totalCOGS)]].map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
+            <details><summary>Cost breakdown</summary><p>Chemicals {formatCurrency(financials.chemCost)} · Labor {formatCurrency(financials.laborCost)} · Other {formatCurrency(financials.otherCost)}</p></details>
           </section>
-
-          {/* Responsive Job Profitability Ledger */}
           <section aria-labelledby="pnl-ledger-heading">
-            <div className="bg-white rounded-[16px] border border-[#dfd9d0] overflow-hidden">
+            <div className="dash-ledger">
               <div className="px-4 sm:px-5 py-4 border-b border-[#dfd9d0] flex items-baseline justify-between gap-3">
                 <h2
                   id="pnl-ledger-heading"
@@ -1001,7 +567,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                       onClick={() => setActiveTab('overview')}
                       className="min-h-[48px] px-5 rounded-[10px] border border-[#92897f] bg-white hover:bg-[#f4f0e9] text-[#141211] font-bold text-sm"
                     >
-                      Back to operations
+                      Back to jobs
                     </button>
                   </div>
                 </div>
@@ -1021,7 +587,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   </div>
 
                   <ul className="divide-y divide-[#dfd9d0]">
-                    {financials.rows.map(({ job, isRealized, revenue, cogs, netProfit, marginPercent }) => {
+                    {financials.rows.slice(pageStart, pageStart + pageSize).map(({ job, isRealized, revenue, cogs, netProfit, marginPercent }) => {
                       const marginColor =
                         marginPercent >= 40
                           ? 'text-[#157347]'
@@ -1122,6 +688,11 @@ export const Dashboard: React.FC<DashboardProps> = ({
         </div>
       )}
 
+      {activeTab !== 'stock' && pageCount > 1 && <nav className="dash-pages" aria-label="Result pages">
+        <button disabled={!currentPage} onClick={() => setPage(currentPage - 1)}>Previous</button>
+        <span aria-live="polite">{pageStart + 1}–{Math.min(pageStart + pageSize, rowCount)} of {rowCount}</span>
+        <button disabled={currentPage + 1 >= pageCount} onClick={() => setPage(currentPage + 1)}>Next</button>
+      </nav>}
       {/* Safe Destructive Confirmation BottomSheet (Replaces native window.confirm) */}
       <BottomSheet
         open={Boolean(pendingDeleteJob)}
